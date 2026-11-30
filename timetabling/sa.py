@@ -25,22 +25,31 @@ def _propose(tt, rng):
     return lambda: tt.swap(m1, m2)
 
 
-def initial_temperature(tt, rng, accept_rate, observe):
+def initial_temperature(tt, rng, accept_rate, observe, deadline):
     """T0 from worsening moves that leave H unchanged, so that exp(-median/T0) = accept_rate.
 
     Every sampled timetable is passed to observe() before the move is undone, so a better
     timetable seen while calibrating still counts as found within the budget."""
     deltas = []
+    samples = 0
     for _ in range(T0_SAMPLES):
+        if time.process_time() >= deadline:
+            break
         h0, e0 = tt.H, tt.E
         undo = _propose(tt, rng)
-        observe()
-        if tt.H == h0 and tt.E > e0:
-            deltas.append(tt.E - e0)
+        energy = tt.E
+        now = time.process_time()
+        if now > deadline:
+            undo()
+            break
+        samples += 1
+        observe(now)
+        if tt.H == h0 and energy > e0:
+            deltas.append(energy - e0)
         undo()
     if not deltas:
-        return FALLBACK_T0, T0_SAMPLES
-    return -statistics.median(deltas) / math.log(accept_rate), T0_SAMPLES
+        return FALLBACK_T0, samples
+    return -statistics.median(deltas) / math.log(accept_rate), samples
 
 
 def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ratio=0.01, hill_climb=False):
@@ -51,12 +60,10 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
             "first_feasible": 0.0 if tt.H == 0 else None}
     trace = [(0.0, tt.H, tt.S)]
 
-    def observe():
+    def observe(now):
         """Keep the current timetable if it is the best so far and was reached within the budget."""
         if tt.E < best["E"]:
-            now = time.process_time() - start
-            if now > budget:
-                return
+            now -= start
             best.update(E=tt.E, H=tt.H, S=tt.S, assign=tt.copy_assignment())
             trace.append((now, tt.H, tt.S))
             if tt.H == 0 and best["first_feasible"] is None:
@@ -65,7 +72,7 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
     evals = 0
     t0 = 0.0
     if not hill_climb:
-        t0, evals = initial_temperature(tt, rng, accept_rate, observe)
+        t0, evals = initial_temperature(tt, rng, accept_rate, observe, start + budget)
 
     accepted = {"hard": 0, "soft": 0}
     worsening = {"hard": 0, "soft": 0}
@@ -74,24 +81,26 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
         if elapsed >= budget:
             break
         temp = t0 * final_ratio ** (elapsed / budget)
-        for _ in range(200):
-            h0, e0 = tt.H, tt.E
-            undo = _propose(tt, rng)
-            evals += 1
-            de = tt.E - e0
-            if de <= 0:
-                ok = True
-            elif hill_climb:
-                ok = False
-            else:
-                kind = "hard" if tt.H != h0 else "soft"
-                worsening[kind] += 1
-                ok = rng.random() < math.exp(-de / temp)
-                accepted[kind] += ok
-            if ok:
-                observe()
-            else:
-                undo()
+        h0, e0 = tt.H, tt.E
+        undo = _propose(tt, rng)
+        de = tt.E - e0
+        now = time.process_time()
+        if now > start + budget:
+            break
+        evals += 1
+        if de <= 0:
+            ok = True
+        elif hill_climb:
+            ok = False
+        else:
+            kind = "hard" if tt.H != h0 else "soft"
+            worsening[kind] += 1
+            ok = rng.random() < math.exp(-de / temp)
+            accepted[kind] += ok
+        if ok:
+            observe(now)
+        else:
+            undo()
 
     room, period = best["assign"]
     return {"room": room, "period": period, "H": best["H"], "S": best["S"], "E": best["E"],

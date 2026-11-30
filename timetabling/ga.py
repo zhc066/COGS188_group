@@ -63,14 +63,15 @@ def run_ga(inst, init_room, init_period, budget, seed, pop_size=30, mutation_str
     def score(tt):
         """Count a new individual or repair trial and snapshot any improvement."""
         nonlocal evals, best_e, best_room, best_period
-        evals += 1
         e = tt.E
+        now = time.process_time()
+        if now > deadline:
+            return float("inf")
+        evals += 1
         if e < best_e:
-            now = time.process_time()
-            if now <= deadline:
-                best_e = e
-                best_room, best_period = tt.copy_assignment()
-                trace.append((now - start, tt.H, tt.S))
+            best_e = e
+            best_room, best_period = tt.copy_assignment()
+            trace.append((now - start, tt.H, tt.S))
         return e
 
     parents = []
