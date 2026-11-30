@@ -1,7 +1,7 @@
 {
  "SA": {
-  "accept_rate": 0.8,
-  "final_ratio": 0.001
+  "accept_rate": 0.5,
+  "final_ratio": 0.1
  },
  "GA": {
   "mutation_strength": 1,
