@@ -1,0 +1,486 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[left=0.81in,right=0.81in,top=0.78in,bottom=0.8in,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,placeins,caption,xcolor}
+\usepackage{microtype,titlesec,fancyhdr,enumitem,float}
+\definecolor{ink}{HTML}{193441}
+\definecolor{accent}{HTML}{176765}
+\definecolor{muted}{HTML}{485E66}
+\usepackage[colorlinks=true,linkcolor=accent,citecolor=accent,urlcolor=accent]{hyperref}
+\usepackage{xurl}
+\hypersetup{pdftitle={University Course Timetabling with Search and Evolutionary Optimization},
+  pdfauthor={Derrick Chen, Zhen Wang, and Daira Merino},bookmarksnumbered=true}
+\setcounter{secnumdepth}{2}
+\titleformat{\section}{\LARGE\bfseries\color{ink}}{\textcolor{accent}{\thesection}}{0.55em}{}
+\titleformat{\subsection}{\large\sffamily\bfseries\color{ink}}{\textcolor{accent}{\thesubsection}}{0.55em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{muted}COGS 188\quad / \quad University course timetabling}
+\fancyhead[R]{\small\sffamily\color{muted}Final project report}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\fancyfoot[R]{\small\sffamily\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt plus 0.5pt minus 1pt}
+\setlength{\emergencystretch}{2em}
+\setlist{leftmargin=1.5em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\providecommand{\tightlist}{}
+\captionsetup{hypcap=false,font=small,labelfont={sf,bf,color=accent},labelsep=period}
+\setlength{\textfloatsep}{9pt}
+\setlength{\intextsep}{8pt}
+\graphicspath{{figures/}}
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+\newcommand{\sectionlink}[2]{\hyperref[#1]{#2}\nobreak\enspace\textcolor{muted}{\pageref*{#1}}}
+\begin{document}
+\thispagestyle{empty}
+{\sffamily\bfseries\color{accent} UC SAN DIEGO \hfill COGS 188\enspace / \enspace FALL 2026}\par
+{\color{accent}\rule{\linewidth}{1.1pt}}\par\vspace{8pt}
+{\fontsize{23}{27}\selectfont\bfseries\color{ink} University Course Timetabling with\\ Search and Evolutionary Optimization\par}
+\vspace{5pt}
+{\sffamily \href{https://github.com/zhc066/COGS188_group}{Project repository\quad github.com/zhc066/COGS188\_group}}\par
+\vspace{4pt}
+\phantomsection\pdfbookmark[1]{Group members}{members}\section*{Group members}
+\begin{itemize}
+
+\item
+
+  \textbf{Derrick Chen} set up the project repository and drafted the original problem statement, scheduling constraints, and evaluation plan. For the final revision, he used Codex to test the CPU cutoff, rerun the experiments, add instance-level bootstrap intervals and a weekly timetable, and prepare the report and PDF.
+
+\item
+
+  \textbf{Zhen Wang} refined the proposal and verified the calibration figures. He implemented the instance generator, scoring and validation, greedy construction, simulated annealing, hill climbing, and experiment runner. He integrated the genetic algorithm, ran the initial experiments, corrected the search cutoff, and wrote the first final-report draft.
+
+\item
+
+  \textbf{Daira Merino} identified the UC San Diego enrollment and classroom data sources and wrote the proposal's data-calibration plan. She reviewed the final report against the course template requirements and checked that it addressed feedback on the proposal. She also revised the documentation for clarity and consistency.
+
+\end{itemize}
+
+\phantomsection\pdfbookmark[1]{Abstract}{abstract}\section*{Abstract}
+We compared four algorithms for assigning weekly course meetings to rooms and periods. A feasible timetable seats every class, respects instructor availability, avoids room, instructor, and cohort conflicts, and places each course's meetings on different days. We measured quality as the total penalty for idle periods, undesirable periods, and extra rooms, divided by the number of meetings. We generated 162 synthetic instances with 20, 40, or 60 courses at three levels of room utilization, using public UC San Diego data to calibrate class size, meeting frequency, and room capacity. We used 27 instances for development and held out 135 for evaluation. A greedy scheduler placed the most constrained meeting first and supplied the starting timetable for each search. With one CPU second per run, the genetic algorithm with conflict repair reached feasibility in 82.7\% of runs, simulated annealing in 80.5\%, and hill climbing in 77.0\%. Greedy alone found a feasible timetable on 64.4\% of instances. The genetic algorithm led annealing by 2.2 percentage points in observed feasibility (95\% bootstrap interval −1.5 to 5.9). Among feasible runs, hill climbing had the lowest mean penalty per meeting at every utilization level.
+
+
+\vfill
+{\sffamily\bfseries\color{ink} In this report}\par
+{\small\sffamily
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}lll@{}}
+\sectionlink{sec:background}{Background} & \sectionlink{sec:problem}{Problem Statement} &
+\sectionlink{sec:data}{Data} & \sectionlink{sec:solution}{Proposed Solution}\\[3pt]
+\sectionlink{sec:metrics}{Evaluation Metrics} & \sectionlink{sec:results}{Results} &
+\sectionlink{sec:discussion}{Discussion} & \sectionlink{sec:notes}{Footnotes}
+\end{tabular*}}
+\clearpage
+\section{Background}\label{sec:background}
+
+
+A course timetable has to fit hundreds of meetings into the rooms and periods a university has available. Those assignments determine when students attend class and when instructors teach. Schaerf's survey distinguishes school, course, and examination timetabling and catalogs the hard and soft constraints each involves~\cite{schaerfnote}. Burke and Petrovic review later approaches to university course and exam timetabling~\cite{burkenote}. Even the feasibility question for simplified timetabling problems is NP-complete~\cite{evennote}, which motivates heuristic and metaheuristic methods that find good timetables within limited computation.
+
+
+The second International Timetabling Competition (ITC-2007) included a curriculum-based course timetabling track in which lectures are assigned to periods and rooms, with conflicts determined by instructors and curricula~\cite{mullernote}. One solver applied to all three ITC-2007 tracks first constructs a complete timetable and then improves it with hill climbing, great deluge, and optionally simulated annealing~\cite{mullernote}. We use a simplified variant. ITC-2007 treats room capacity, minimum working days, and curriculum compactness as soft penalties~\cite{mullernote}, whereas we treat room capacity and spreading a course's meetings over different days as hard constraints and measure compactness as idle periods. These changes give our scores a different meaning from official ITC benchmark scores.
+
+
+In our local search methods, each candidate is a complete timetable, and each move changes one or two meetings~\cite{aimanote}. The min-conflicts heuristic showed that repairing a complete but flawed assignment can solve large constraint satisfaction and scheduling problems, including a scheduling problem for the Hubble Space Telescope~\cite{mintonnote}. Unlike pure hill climbing, simulated annealing sometimes accepts worsening moves, with a probability that falls as a temperature parameter decreases~\cite{kirkpatricknote}, and was applied to school timetabling early on~\cite{abramsonnote}. Genetic algorithms instead search with a population of candidates using selection, crossover, and mutation~\cite{hollandnote,aimanote}. A survey of metaheuristics for university timetabling groups methods by how they treat hard and soft constraints. These include one-stage methods that optimize a single weighted objective, two-stage methods that reach feasibility before optimizing preferences, and methods that never violate hard constraints but relax another aspect of the problem, such as leaving some events unplaced~\cite{lewisnote}. We use a single weighted objective. Removing one hard violation outweighs any change in preferences.
+
+
+We varied room utilization while giving each method the same time budget. Annealing improves one timetable at a time, while the genetic algorithm maintains a population. Both keep the best timetable they have seen, including the greedy start. We can therefore measure how much each improves on greedy as rooms become scarce. We hypothesized that (1) simulated annealing's advantage over hill climbing grows as contention increases, possibly because tighter instances have more local optima, and (2) the genetic algorithm's population overhead makes it less competitive than simulated annealing under short time limits.
+
+\section{Problem Statement}\label{sec:problem}
+
+
+With a fixed search budget, which method most often finds a feasible timetable as rooms become scarce? Among feasible timetables, which method leaves the fewest preference penalties per meeting?
+
+
+An instance contains courses, required weekly meetings, instructors, student cohorts, rooms, and available periods. Each meeting occupies one period in a weekly grid of \(P = 30\) periods (five days with six periods per day). Each course has one instructor and may be required by several cohorts (a cohort is a group of students who take the same set of courses). A timetable assigns every meeting to exactly one room and period.
+
+
+\textbf{Hard constraints:} a room hosts at most one meeting per period, an instructor teaches at most one meeting per period, and courses that share a cohort do not meet simultaneously. Assignments must respect instructor availability and room capacity. Each course meets on distinct days.
+
+
+\textbf{Soft constraints:} few idle periods between a cohort's first and last meeting of each day; few meetings in the undesirable first and last period of each day; and few distinct rooms beyond the first room used by each course.
+
+
+Let \(H = H_{\text{room}} + H_{\text{inst}} + H_{\text{cohort}} + H_{\text{avail}} + H_{\text{cap}} + H_{\text{day}}\) be the hard-violation count. The first three terms count pairs of meetings in the same period that share a room, an instructor, or at least one cohort; \(H_{\text{avail}}\) and \(H_{\text{cap}}\) count meetings placed when their instructor is unavailable or in a room smaller than their enrollment; \(H_{\text{day}}\) counts pairs of meetings of the same course on the same day.
+
+\pagebreak[4]
+The preference penalty is \(S = G + U + C\), where
+
+
+\begin{itemize}
+
+\item
+
+  \(G = \sum_{k}\sum_{d} \left(\ell_{kd} - f_{kd} + 1 - n_{kd}\right)\) counts idle periods, with \(f_{kd}\), \(\ell_{kd}\), and \(n_{kd}\) the first period, last period, and number of distinct occupied periods of cohort \(k\) on day \(d\). A cohort-day with no meetings contributes zero.
+
+\item
+
+  \(U\) counts meetings in undesirable periods;
+
+\item
+
+  \(C = \sum_{c} \left(|\mathrm{rooms}(c)| - 1\right)\) counts extra rooms used by each course. For example, a course that uses two distinct rooms contributes one point.
+
+\end{itemize}
+
+
+All methods minimized \(E = M H + S\) with \(M = \bar{S} + 1\) and \(\bar{S} = 20K + L + (L - N)\) for \(K\) cohorts, \(L\) meetings, and \(N\) courses, so removing one hard violation always outweighs any preference change. A timetable is \textbf{feasible} when \(H = 0\).
+
+
+Even the feasibility version of simplified timetabling is NP-complete~\cite{evennote}, and our 60-course instances (132--147 meetings, 6--12 rooms) have at least \((30 \cdot 6)^{132} > 10^{297}\) unconstrained assignments. Greedy construction left hard violations on 48 of the 135 held-out instances.
+
+\section{Data}\label{sec:data}
+
+
+We used public UC San Diego records to calibrate the inputs for our synthetic schedules. Each observation in the evaluation dataset is one scheduling problem. All four methods receive the same courses, rooms, and availability for that problem.
+
+
+\textbf{Calibration sources.} The UCSD Historical Enrollment Data archive~\cite{enrollmentdatanote} includes per-term schedule files with section-level records. The \href{https://github.com/UCSD-Historical-Enrollment-Data/UCSDHistEnrollData/blob/67d369e2d767358c33e9c38970af2e4dea447f14/data/schedules/FA25.tsv}{Fall 2025 schedule} contains 6,502 section rows and six fields: course, section code, section ID, instructor, seat limit, and meetings. Grouping sections by course and shared lecture meeting yielded 1,519 distinct lectures. We used lecture records for calibration and combined the seat limits of sections that shared a lecture to estimate its class size. The median lecture seat limit was 50, and the 90th percentile was 196. Among lectures meeting two or three days per week, 68\% met twice and 32\% met three times. We used meeting days to determine weekly frequency and modeled each meeting as one period. The UCSD Classroom Attributes Report~\cite{classroomdatanote} has one record per classroom. The classroom attributes sheet has 26 fields per room. We filtered on Registrar control and used the capacity field for the resulting 141 rooms. Capacity had a median of 50 seats, a 90th percentile of 245 seats, and a maximum of 500 seats. Source details and cleaning rules are in \href{https://github.com/zhc066/COGS188_group/blob/main/data/README.md}{\texttt{data/README.md}}.
+
+
+\textbf{Generator} (\href{https://github.com/zhc066/COGS188_group/blob/main/timetabling/generator.py}{\texttt{timetabling/generator.py}}). For each instance we sampled
+
+
+\begin{itemize}
+
+\item
+
+  meetings per course: 2 with probability 0.68, otherwise 3;
+
+\item
+
+  enrollments and room capacities: lognormal distributions matched to the medians and 90th percentiles above (clipped to 10--400 students and 20--500 seats), resampling rooms until the largest course fits;
+
+\item
+
+  the number of rooms \(R = \mathrm{round}(L / (uP))\) for target utilization \(u \in \{0.4, 0.6, 0.8\}\), the factor we vary across utilization levels;
+
+\item
+
+  one instructor per 2.5 courses, about one cohort per four courses (each initially assigned 5--7 courses, with uncovered courses then assigned to a random cohort), and an availability target of 14 of 30 periods per instructor (45\% rounded to the nearest whole period).
+
+\end{itemize}
+
+
+The real sources contain no co-enrollment or availability data, so cohorts, availability, and undesirable periods are synthetic. To guarantee feasibility, the generator builds a hidden timetable with randomized greedy placement and restarts, then includes each instructor's assigned periods and adds randomly chosen periods up to the availability target. The generator discards a candidate if it cannot draw rooms that fit the largest course or construct a hidden timetable within its retry limits. These rejections may bias the sample toward easier instances. Because rooms are resampled until the largest course fits, instances with fewer rooms end up with larger rooms: the median test-set room capacity is 63, 102, and 140.5 seats at \(u = 0.4\), \(0.6\), and \(0.8\). Room count and realized capacity therefore vary together across utilization levels. Within an instance, all methods use the same room inventory. The hidden timetable was never given to any solver.
+
+
+\textbf{Dataset.} We generated 162 instances, with 3 development and 15 test instances for each of the nine combinations of course count and target utilization. The two splits use separate generation seeds. Each instance has 13 top-level JSON fields, including identifiers, counts, and arrays indexed by course, room, or instructor. The files in \href{https://github.com/zhc066/COGS188_group/tree/main/data/instances/}{\texttt{data/instances/}} list each course's meetings, instructor, enrollment, and cohorts, along with room capacities and an instructor-by-period availability mask. The hidden timetables are stored separately. The instance difficulty analysis in Results reports how these instances differed in practice.
+
+\clearpage
+\section{Proposed Solution}\label{sec:solution}
+
+
+All four methods use the same timetable representation. During search, we update only the score terms affected by a change. The scoring code in \href{https://github.com/zhc066/COGS188_group/blob/main/timetabling/score.py}{\texttt{timetabling/score.py}} also includes an independent validator that recomputes the full score of each returned timetable.
+
+
+\begin{enumerate}
+
+\def\labelenumi{\arabic{enumi}.}
+
+\tightlist
+
+\item
+
+  \textbf{Greedy construction baseline} (\href{https://github.com/zhc066/COGS188_group/blob/main/timetabling/greedy.py}{\texttt{greedy.py}}). Repeatedly place the unplaced meeting with the fewest violation-free placements, recomputed after each placement, breaking ties in favor of the meeting that conflicts with more other meetings, then by meeting ID. This is dynamic minimum-remaining-values ordering~\cite{aimanote}. Each meeting goes to the violation-free period with the smallest added \(S\), reusing the course's room when possible and otherwise taking the smallest free room that fits. If no violation-free placement exists, the algorithm takes the placement with the smallest increase in \(E\).
+
+\item
+
+  \textbf{Simulated annealing (SA)} (\href{https://github.com/zhc066/COGS188_group/blob/main/timetabling/sa.py}{\texttt{sa.py}}). Starting from the greedy timetable, propose moving one meeting to a random room and period or swapping two meetings, and accept a worsening change with probability \(\exp(-\Delta E / T)\)~\cite{kirkpatricknote}. To calibrate \(T_0\), sample up to 300 moves and use the median increase in \(E\) among worsening moves that leave \(H\) unchanged. Set \(T_0\) so that a move with that increase has the target acceptance probability. Calibration uses part of the CPU budget and can update the best timetable. During search, \(T\) decays geometrically to a fixed fraction of \(T_0\). The algorithm returns the best timetable it found.
+
+\item
+
+  \textbf{Hill climbing (HC) ablation.} The same start, moves, budget, and scoring, but a move is accepted only if \(\Delta E \le 0\).
+
+\item
+
+  \textbf{Genetic algorithm (GA) with bounded conflict repair} (\href{https://github.com/zhc066/COGS188_group/blob/main/timetabling/ga.py}{\texttt{ga.py}}). A population seeded with the greedy timetable and repaired random timetables evolves by tournament selection (size 3), course-level crossover (all meetings of a course come from one parent), per-meeting mutation with a given expected number of reassigned meetings, and two elites. During initialization and after variation, repair picks a random meeting involved in a hard violation and tries up to 20 random placements. It moves the meeting only if a trial improves \(E\). Each individual receives at most \(\max(5, \lfloor L/10 \rfloor)\) repair steps.
+
+\end{enumerate}
+
+
+Each search starts from the same saved greedy timetable and receives one second of process CPU time. A candidate counts as an evaluation if its objective is computed by the deadline. Calibration moves, rejected moves, new genetic individuals, and repair trials each count once. Only improvements scored by the deadline enter the trace. The starting timetable is recorded at time zero. Greedy construction is timed separately.
+
+
+\textbf{Parameter selection.} On the 27 development instances (3 seeds each), we compared a 3 × 3 grid per method: target acceptance rate \(\in\) \{0.2, 0.5, 0.8\} × final-to-initial temperature ratio \(\in\) \{0.001, 0.01, 0.1\} for simulated annealing, and population size \(\in\) \{10, 30, 60\} × expected mutations \(\in\) \{1, 3, 6\} for the genetic algorithm. Each method had one configuration with the highest feasibility rate. The selected settings produced 67 feasible development runs out of 81 for annealing and 70 out of 81 for the genetic algorithm. We froze those settings before running the 135 test instances.
+
+
+Run \texttt{python\ scripts/run\_experiments.py} from the repository root to regenerate the instances and rerun the experiments (about 10 minutes on eight cores). See the \href{https://github.com/zhc066/COGS188_group/blob/main/README.md\#reproduce}{repository instructions} for setup, tests, and notebook execution. Results can vary across machines because faster CPUs can evaluate more candidates within the fixed time budget.
+
+\clearpage
+\subsection{Parameter selection on development instances}
+
+
+Development tuning selected a target acceptance rate of 0.8 and a final-to-initial temperature ratio of 0.1 for annealing. The genetic algorithm used a population of 10 and one expected mutation per child. The heatmaps show the percentage of the 81 development runs per configuration that reached feasibility. Both panels use the same color scale.
+
+\begin{figure}[H]\centering\includegraphics[width=0.88\linewidth,height=0.28\textheight,keepaspectratio]{development-tuning.pdf}\caption{Development feasibility across the two parameter grids.}\end{figure}
+\FloatBarrier
+
+\section{Evaluation Metrics}\label{sec:metrics}
+
+
+Our two primary metrics measure how often each method finds a feasible timetable and how well those feasible timetables satisfy preferences.
+
+
+\begin{enumerate}
+
+\def\labelenumi{\arabic{enumi}.}
+
+\tightlist
+
+\item
+
+  \textbf{Run-level feasibility rate:} the fraction of runs ending with \(H = 0\), \(\frac{1}{n}\sum_{i=1}^{n} \mathbf{1}[H_i = 0]\) for \(n\) runs. Greedy contributes one run per instance, and each stochastic method contributes one run for each of three seeds.
+
+\item
+
+  \textbf{Conditional preference penalty:} \(S/L\) for feasible runs, the preference penalty per meeting, which is comparable across instance sizes. Infeasible runs are excluded here and counted in metric 1.
+
+\end{enumerate}
+
+
+We use CPU time and objective evaluations to describe computational performance. On instances where greedy started infeasible, we also report the share of search runs that reached feasibility and the CPU time they needed.
+
+
+The instance is the unit of analysis. For each pair of methods, we restrict the quality comparison to instances where both methods found feasible timetables in all three runs. We compare their median \(S/L\) across seeds within each instance. The primary test compares simulated annealing with the genetic algorithm using a two-sided Wilcoxon signed-rank test with Pratt handling of zero differences. Exploratory analyses include simulated annealing versus hill climbing, solved-instance rates (at least two of three seeds feasible) with exact McNemar tests, Holm-corrected across the three method pairs, time to the first feasible timetable, and the penalty components.
+
+\clearpage
+\section{Results}\label{sec:results}
+
+
+The one-second searches improved on greedy feasibility, with the genetic algorithm achieving the highest observed rate. Conditional on feasibility, hill climbing achieved the lowest mean penalty per meeting at every utilization level. The paired comparisons and bootstrap intervals show how much those differences vary across instances. The tables and figures use the saved \href{https://github.com/zhc066/COGS188_group/tree/main/results/}{experiment results}.
+
+\subsection{Feasibility rate}
+
+
+Greedy alone found feasible timetables on 87 of 135 held-out instances (64.4\%). Of the 405 runs per search method, the genetic algorithm reached feasibility in 335, annealing in 326, and hill climbing in 312. Annealing led hill climbing by 3.0, 2.2, and 5.2 percentage points at low, medium, and high utilization, respectively.
+
+\begin{table}[H]\centering\small
+\caption{Held-out feasibility rates by target utilization.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Method & 0.4 & 0.6 & 0.8 & Overall\\ \midrule
+Greedy & 0.778 & 0.689 & 0.467 & 0.644\\
+HC & 0.830 & 0.785 & 0.696 & 0.770\\
+SA & 0.859 & 0.807 & 0.748 & 0.805\\
+GA & 0.881 & 0.859 & 0.741 & 0.827\\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=0.92\linewidth,height=0.20\textheight,keepaspectratio]{held-out-feasibility.pdf}\caption{Held-out feasibility by course count and target room utilization.}\end{figure}
+\FloatBarrier
+\subsection{Preference penalty of feasible timetables}
+
+
+Hill climbing produced the lowest mean penalty per meeting at each utilization level. Each mean includes only the runs in which that method reached feasibility. The paired analysis below compares methods on a common set of instances.
+
+\noindent\begin{minipage}[c]{0.34\linewidth}\centering\small
+\captionof{table}{Mean penalty per meeting by target utilization.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Method & 0.4 & 0.6 & 0.8\\ \midrule
+Greedy & 0.418 & 0.488 & 0.563\\
+HC & 0.382 & 0.427 & 0.501\\
+SA & 0.447 & 0.532 & 0.632\\
+GA & 0.421 & 0.494 & 0.597\\
+\bottomrule\end{tabular}\end{minipage}\hfill%
+\begin{minipage}[c]{0.64\linewidth}\centering\includegraphics[width=\linewidth,height=0.22\textheight,keepaspectratio]{preference-penalties.pdf}\captionof{figure}{Distribution of penalties among feasible runs.}\end{minipage}
+\FloatBarrier
+\clearpage
+\subsection{Paired comparisons}
+
+
+Annealing and the genetic algorithm both reached feasibility in every run on 96 instances. Across those instances, the mean paired difference in per-instance median \(S/L\) (annealing minus genetic algorithm) was 0.0205. Annealing had a lower median penalty on 3 instances, the genetic algorithm on 32, and the two tied on 61 (two-sided Wilcoxon \(p < 0.0001\)).
+
+
+In the exploratory comparisons, hill climbing had a lower median penalty than annealing on 93 of 95 jointly feasible instances and a lower penalty than the genetic algorithm on 91 of 97. Using the two-of-three solved criterion, 10 instances were solved by the genetic algorithm alone in its comparison with hill climbing, and 2 by hill climbing alone (Holm-adjusted McNemar \(p = 0.1157\)).
+
+\begin{table}[H]\centering\small
+\caption{Paired quality and solved-instance comparisons.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Measure & SA vs GA & SA vs HC & GA vs HC\\ \midrule
+jointly feasible instances & 96 & 95 & 97\\
+a lower S/L & 3 & 0 & 2\\
+ties & 61 & 2 & 4\\
+b lower S/L & 32 & 93 & 91\\
+mean paired diff (a - b) & 0.020500 & 0.072200 & 0.051400\\
+median paired diff & 0.000000 & 0.034100 & 0.032300\\
+Wilcoxon p & 6.32e-07 & 2.73e-17 & 7.93e-17\\
+solved only a & 5 & 7 & 10\\
+solved only b & 10 & 4 & 2\\
+McNemar p (uncorrected) & 0.301758 & 0.548828 & 0.038574\\
+McNemar p (Holm) & 0.603516 & 0.603516 & 0.115723\\
+\bottomrule\end{tabular}\end{table}
+\subsection{Uncertainty across scheduling instances}
+
+
+We estimated 95\% bootstrap confidence intervals using 10,000 bootstrap samples. For feasibility, we resampled the 15 instances within each size and utilization group, keeping all methods and seeds for a selected instance together. The GA minus annealing row uses the same sampled instances for both methods. For the primary penalty comparison, we resampled the 96 jointly feasible instances in pairs. That interval describes the mean difference within this subset. The observed GA lead was 2.22 percentage points (95\% interval −1.48 to 5.93), so the data are consistent with either method leading on feasibility. On jointly feasible instances, annealing averaged 0.0205 more penalty per meeting than GA (95\% interval 0.0106 to 0.0334).
+
+\begin{table}[H]\centering\small
+\caption{Instance bootstrap estimates and 95\% percentile intervals.}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Measure & Estimate & Lower 95\% & Upper 95\%\\ \midrule
+Greedy feasibility (\%) & 64.4444 & 57.0370 & 71.8519\\
+Hill climbing feasibility (\%) & 77.0370 & 70.8642 & 83.2099\\
+Simulated annealing feasibility (\%) & 80.4938 & 74.8148 & 85.9259\\
+Genetic algorithm feasibility (\%) & 82.7160 & 77.5309 & 87.9012\\
+GA minus SA feasibility (percentage points) & 2.2222 & -1.4815 & 5.9259\\
+SA minus GA penalty per meeting & 0.0205 & 0.0106 & 0.0334\\
+\bottomrule\end{tabular}\end{table}
+\FloatBarrier
+\clearpage
+\subsection{Computational performance}
+
+
+The November 30 rerun used CPython 3.13.15 on Windows. The methods averaged 8,145 completed evaluations per search for hill climbing, 8,035 for annealing, and 9,475 for the genetic algorithm. Each search had the same one-second budget. On the 48 instances where greedy started infeasible, the genetic algorithm reached feasibility in 51.4\% of runs, annealing in 45.1\%, and hill climbing in 35.4\%. Among successful repairs, median CPU time to first feasibility was 0.57, 0.38, and 0.42 seconds, respectively. The greedy timings come from the original instance-generation run. The combined column adds those recorded times to the search budget.
+
+
+In the stacked bars, each bar is one algorithm and the colored segments show the shares of the penalty from idle periods (G), undesirable periods (U), and extra rooms (C).
+
+\begin{table}[H]\centering\small
+\caption{Search and repair performance. Dashes indicate inapplicable measures.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Measure & Greedy & HC & SA & GA\\ \midrule
+mean greedy CPU + search budget (s) & 0.064 & 1.064 & 1.064 & 1.064\\
+evaluations per run & --- & 8145.254 & 8035.040 & 9474.642\\
+evaluations per CPU second & --- & 8145.254 & 8035.040 & 9474.642\\
+repaired share (greedy infeasible) & 0.000 & 0.354 & 0.451 & 0.514\\
+median CPU to first feasible (s) & --- & 0.422 & 0.375 & 0.570\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{Greedy construction time by size.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Courses & Mean CPU (s) & Maximum CPU (s)\\ \midrule
+20 & 0.013 & 0.015\\
+40 & 0.051 & 0.063\\
+60 & 0.130 & 0.159\\
+\bottomrule\end{tabular}\end{table}
+\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{search-performance.pdf}\caption{Time to feasibility and the composition of preference penalties.}\end{figure}
+\FloatBarrier
+\clearpage
+\subsection{Instance difficulty}\setlength{\intextsep}{4pt}
+
+
+Realized utilization stayed close to the targets, and conflict density and instructor availability were similar across utilization levels within each size. Room capacity varied. Because the largest course had to fit somewhere, resampling a smaller inventory tended to select larger rooms. Overall greedy feasibility fell from 78\% at \(u = 0.4\) to 47\% at \(u = 0.8\) across all sizes combined. The 60-course group at \(u = 0.8\) had the most rejections. The remaining instances in that group are those for which the generator could construct a feasible timetable within its retry limits.
+
+\begin{table}[H]\centering\small
+\caption{Held-out instance characteristics by size and utilization.}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Courses & Target & Instances & Utilization & Rooms & Meetings & Density & Availability\\ \midrule
+20 & 0.4 & 15 & 0.39 & 4.00 & 46.53 & 0.49 & 0.47\\
+20 & 0.6 & 15 & 0.58 & 2.73 & 45.93 & 0.51 & 0.47\\
+20 & 0.8 & 15 & 0.79 & 2.00 & 47.27 & 0.51 & 0.47\\
+40 & 0.4 & 15 & 0.39 & 7.93 & 92.80 & 0.28 & 0.47\\
+40 & 0.6 & 15 & 0.61 & 5.13 & 93.53 & 0.27 & 0.47\\
+40 & 0.8 & 15 & 0.76 & 4.00 & 91.73 & 0.28 & 0.47\\
+60 & 0.4 & 15 & 0.40 & 11.53 & 138.27 & 0.19 & 0.47\\
+60 & 0.6 & 15 & 0.59 & 7.93 & 139.67 & 0.19 & 0.47\\
+60 & 0.8 & 15 & 0.77 & 6.00 & 138.67 & 0.19 & 0.47\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{Generation rejections, greedy feasibility, room capacity and construction time.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Courses & Target & Rejections & Greedy feasible & Median seats & Greedy CPU (s)\\ \midrule
+20 & 0.4 & 2 & 0.87 & 93.0 & 0.01\\
+20 & 0.6 & 4 & 0.93 & 169.0 & 0.01\\
+20 & 0.8 & 11 & 0.40 & 278.5 & 0.01\\
+40 & 0.4 & 8 & 0.80 & 67.0 & 0.05\\
+40 & 0.6 & 7 & 0.47 & 93.0 & 0.05\\
+40 & 0.8 & 18 & 0.60 & 148.5 & 0.05\\
+60 & 0.4 & 5 & 0.67 & 65.5 & 0.14\\
+60 & 0.6 & 22 & 0.67 & 93.0 & 0.13\\
+60 & 0.8 & 48 & 0.40 & 141.5 & 0.12\\
+\bottomrule\end{tabular}\end{table}
+\subsection{One feasible weekly timetable}
+
+
+The grid shows the first feasible greedy start by instance ID among the 20-course test cases at target utilization 0.4. Entries in the same cell are simultaneous classes in different rooms.
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=0.27\textheight,keepaspectratio]{weekly-timetable.pdf}\caption{Weekly timetable for a feasible greedy start. Each entry gives the course and room.}\end{figure}
+\FloatBarrier
+\clearpage
+\section{Discussion}\label{sec:discussion}
+
+
+\subsection{Interpreting the result}
+
+
+The genetic algorithm reached feasibility most often, including on runs where greedy started with violations. Its repair operator selects meetings involved in a hard violation. This is a plausible explanation for its performance, although the experiment did not isolate repair from the other genetic operators. Hill climbing had the lowest mean penalty at every utilization level among feasible runs.
+
+
+Annealing's feasibility advantage over hill climbing was largest at high utilization (5.2 percentage points), compared with 3.0 at low utilization and 2.2 at medium utilization. The dip at medium utilization leaves the proposed increasing trend unresolved. This comparison measures the combined effect of annealing's calibration, temperature schedule, and acceptance rule within a fixed budget. The genetic algorithm had a higher observed feasibility rate than annealing, contrary to our prediction about population overhead. The confidence interval for the difference includes zero, so the ordering remains uncertain. On the 96 instances where both methods were feasible in every run, the genetic algorithm also achieved a lower mean paired penalty. The paired Wilcoxon test gave \(p < 0.0001\); 61 of the 96 instances had equal median penalties.
+
+
+\subsection{Limitations}
+
+
+We used synthetic cohorts and availability, and seat limits as a proxy for enrollment. Time constraints limited us to 60 courses and 162 instances across both splits. The proposal called for up to 100 courses and 1,200 instances. The generator discarded more attempts in the hardest groups, so these groups favor instances for which it could construct a feasible schedule.
+
+
+Reducing the room count also changed room sizes. Median test-set capacity increased from 63 to 102 to 140.5 seats across the three utilization levels because we resampled until the largest course fit somewhere. This complicates comparisons across utilization levels. Within any one instance, all methods faced the same rooms.
+
+
+The one-second runs measure improvement from a shared greedy start. Greedy construction was timed separately. We did not run the planned five-second comparison, so the ranking at longer budgets is open. We selected parameters for feasibility. Tuning for lower penalties among feasible schedules could select different settings. With 135 held-out instances and three seeds per search method, small differences are uncertain. The paired quality tests apply to the generally easier instances that both methods solved on every run. The bootstrap intervals quantify variation across held-out instances. We did not run the proposed within-size trend tests.
+
+
+\subsection{Future work}
+
+
+We would try genetic repair until a schedule becomes feasible, then spend the remaining budget on hill climbing. We would also tune for feasibility and penalty separately. Holding room capacities fixed would help isolate the effect of utilization. A faster implementation would let us test 100 or more courses. Variable-length meetings and public benchmarks such as ITC-2007 and ITC-2019 would help us assess whether the results carry over to other scheduling problems.
+
+
+\subsection{Ethics \& Privacy}
+
+
+Instructors, cohorts, and availability are synthetic. We calibrated the generator using public aggregate data and collected no student records. A low total penalty can hide a long daily gap for one cohort. The model also assigns the same undesirable periods to everyone. We report aggregate penalties here. Reporting both average and worst-case penalties across cohorts would help identify which cohorts bear the greatest scheduling costs. Using a scheduler for actual course allocation would require per-cohort checks, accessibility and travel-time constraints, and human review.
+
+
+\subsection{Conclusion}
+
+
+All three searches improved on greedy feasibility within one CPU second. The genetic algorithm had the highest observed feasibility rate overall. At the highest utilization, annealing found feasible schedules in 101 of 135 runs and the genetic algorithm in 100. Hill climbing produced the lowest mean penalty among feasible runs. This split gives us a reason to test a two-stage scheduler that repairs conflicts first and then improves preferences, an approach described in prior timetabling research~\cite{lewisnote}.
+
+\clearpage
+\phantomsection\pdfbookmark[1]{AI assistance}{ai}\section*{AI assistance}\markboth{AI assistance}{}
+We, Derrick Chen, Zhen Wang, and Daira Merino, disclose the following use of AI in our joint project. Zhen used Claude Code and Codex to develop and review the scheduling code and to draft the report. Codex generated the genetic algorithm from a specification. Derrick used Codex to revise the search cutoff, add regression tests, rerun the experiments, and prepare the bootstrap analysis, timetable figure, and printable report. Daira identified the UC San Diego data sources and wrote the proposal's calibration plan. Daira used Codex to check the final report against the course template and edit it for clarity. Codex also adapted the final PDF layout to the Gradescope template and checked citation links. The team used the Humanizer skill in Codex to edit the proposal, final report, and repository documentation. Tool references \cite{claudecode} and \cite{codex}.
+
+
+AIA Human-AI blend, Stylistic edits, Content edits, New content, Human-initiated, Claude Code and Codex v1.0 (\href{https://aiattribution.github.io/}{AI Attribution Toolkit}).
+
+\markboth{Footnotes}{}\renewcommand{\refname}{Footnotes}
+\phantomsection\pdfbookmark[1]{Footnotes}{references}\begin{thebibliography}{99}\label{sec:notes}\small
+\bibitem{schaerfnote} Schaerf, A. (1999). A survey of automated timetabling. \emph{Artificial Intelligence Review}, 13(2), 87--127. \url{https://doi.org/10.1023/A:1006576209967}
+
+\bibitem{burkenote} Burke, E. K., and Petrovic, S. (2002). Recent research directions in automated timetabling. \emph{European Journal of Operational Research}, 140(2), 266--280. \url{https://doi.org/10.1016/S0377-2217(02)00069-3}
+
+\bibitem{evennote} Even, S., Itai, A., and Shamir, A. (1976). On the complexity of timetable and multicommodity flow problems. \emph{SIAM Journal on Computing}, 5(4), 691--703. \url{https://doi.org/10.1137/0205048}
+
+\bibitem{mullernote} Müller, T. (2009). ITC2007 solver description: A hybrid approach. \emph{Annals of Operations Research}, 172(1), 429--446. \url{https://doi.org/10.1007/s10479-009-0644-y} (\href{https://muller.unitime.org/itc2007.pdf}{author's version})
+
+\bibitem{aimanote} Russell, S., and Norvig, P. (2021). \emph{Artificial Intelligence: A Modern Approach} (4th ed.). Pearson. Chapter 4 (local search, simulated annealing, genetic algorithms) and Chapter 6 (constraint satisfaction, min-conflicts). \url{https://aima.cs.berkeley.edu/}
+
+\bibitem{mintonnote} Minton, S., Johnston, M. D., Philips, A. B., and Laird, P. (1992). Minimizing conflicts: A heuristic repair method for constraint satisfaction and scheduling problems. \emph{Artificial Intelligence}, 58(1--3), 161--205. \url{https://doi.org/10.1016/0004-3702(92)90007-K}
+
+\bibitem{kirkpatricknote} Kirkpatrick, S., Gelatt, C. D., Jr., and Vecchi, M. P. (1983). Optimization by simulated annealing. \emph{Science}, 220(4598), 671--680. \url{https://doi.org/10.1126/science.220.4598.671}
+
+\bibitem{abramsonnote} Abramson, D. (1991). Constructing school timetables using simulated annealing: Sequential and parallel algorithms. \emph{Management Science}, 37(1), 98--113. \url{https://doi.org/10.1287/mnsc.37.1.98}
+
+\bibitem{hollandnote} Holland, J. H. (1992). \emph{Adaptation in Natural and Artificial Systems: An Introductory Analysis with Applications to Biology, Control, and Artificial Intelligence}. MIT Press. (Original work published 1975) \url{https://doi.org/10.7551/mitpress/1090.001.0001}
+
+\bibitem{lewisnote} Lewis, R. (2008). A survey of metaheuristic-based techniques for university timetabling problems. \emph{OR Spectrum}, 30(1), 167--190. \url{https://doi.org/10.1007/s00291-007-0097-0}
+
+\bibitem{enrollmentdatanote} UCSD Historical Enrollment Data maintainers. \emph{UCSDHistEnrollData} (historical enrollment archive and per-term schedule files; MIT License). \url{https://github.com/UCSD-Historical-Enrollment-Data/UCSDHistEnrollData} (accessed November 2026).
+
+\bibitem{classroomdatanote} UC San Diego Facilities Information System. \emph{Classroom Attributes Report} (accessed November 2026). \url{https://facilities.ucsd.edu/NA/ClassroomAttributes/Default.htm?view=ClassroomAttributes} ; overview: \url{https://blink.ucsd.edu/faculty/instruction/tech-guide/classroom/details.html}
+
+\bibitem{claudecode} Anthropic. (n.d.). \emph{Claude Code} [AI coding assistant]. Retrieved November 30, 2026, from \url{https://code.claude.com/docs/en/overview}
+
+\bibitem{codex} OpenAI. (n.d.). \emph{Codex} [AI coding assistant]. Retrieved November 30, 2026, from \url{https://openai.com/codex/}
+
+\end{thebibliography}
+\end{document}
