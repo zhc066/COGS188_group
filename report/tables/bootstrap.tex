@@ -1,5 +1,5 @@
-\begin{table}[H]\centering\small
-\caption{Estimates with 95\% percentile intervals from 10,000 instance-level bootstrap samples.}\label{tab:bootstrap}
+\begin{table}[!htbp]\centering\small
+\caption{Held-out estimates with 95\% percentile intervals from 10,000 instance-level bootstrap samples (HC hill climbing, SA simulated annealing, GA genetic algorithm).}\label{tab:bootstrap}
 \begin{tabular}{@{}lrr@{}}
 \toprule
 Measure & Estimate & 95\% interval\\ \midrule
@@ -7,8 +7,8 @@ Greedy feasibility (\%) & 64.4 & 57.0 to 71.9\\
 Hill climbing feasibility (\%) & 77.0 & 70.9 to 83.2\\
 Simulated annealing feasibility (\%) & 80.5 & 74.8 to 85.9\\
 Genetic algorithm feasibility (\%) & 82.7 & 77.5 to 87.9\\
-GA minus SA feasibility (percentage points) & 2.2 & −1.5 to 5.9\\
-GA minus HC feasibility (percentage points) & 5.7 & 2.5 to 9.1\\
-SA minus HC feasibility (percentage points) & 3.5 & −0.2 to 7.2\\
-SA minus GA penalty per meeting ($S/L$) & 0.0205 & 0.0106 to 0.0334\\
+GA − SA feasibility (percentage points) & 2.2 & −1.5 to 5.9\\
+GA − HC feasibility (percentage points) & 5.7 & 2.5 to 9.1\\
+SA − HC feasibility (percentage points) & 3.5 & −0.2 to 7.2\\
+SA − GA penalty per meeting ($S/L$), 96 jointly feasible instances & 0.0205 & 0.0106 to 0.0334\\
 \bottomrule\end{tabular}\end{table}

@@ -1,0 +1,14 @@
+\begin{table}[!htbp]\centering\small
+\caption{Post hoc sensitivity check on the follow-up instances: the selected annealing setting (target acceptance 0.8, temperature ratio 0.1) and a cooler one (0.2 and 0.01), for simulated annealing (SA) and for the two-stage search. Feasible: feasible runs of 405. Start: mean $S/L$ of runs from a feasible greedy start. Repaired: mean per-instance median $S/L$ on the infeasible-start instances that all five annealing-based rows repaired in every run (24 instances at 1 s, 38 at 5 s). The repeat row reran the selected setting in the session of the cooler runs. Hill climbing has no setting and is shown for reference.}\label{tab:sensitivity}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{1 s} & \multicolumn{3}{c}{5 s}\\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Method and setting & Feasible & Start & Repaired & Feasible & Start & Repaired\\ \midrule
+Hill climbing & 368 & 0.346 & — & 381 & 0.280 & —\\
+SA, selected & 386 & 0.467 & 0.658 & 405 & 0.451 & 0.620\\
+SA, selected (repeat) & 388 & 0.467 & 0.647 & 404 & 0.450 & 0.625\\
+SA, cooler & 371 & 0.363 & 0.372 & 395 & 0.257 & 0.310\\
+Two-stage, selected & 387 & 0.345 & 0.403 & 405 & 0.280 & 0.330\\
+Two-stage, cooler & 373 & 0.348 & 0.379 & 397 & 0.283 & 0.318\\
+\bottomrule\end{tabular}\end{table}

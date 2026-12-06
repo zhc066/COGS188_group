@@ -7,10 +7,15 @@
 2. The code lives in report/analysis_cells.py. A "%% nb:code name" line in the LaTeX source places a cell.
 3. Running the notebook writes report/tables/*.tex and report/figures/*, which the LaTeX source inputs.
 4. Tectonic typesets output/pdf/FinalProject_Chen_Wang_Merino.pdf.
+
+The notebook is replaced only after it has run without errors, so a failed check leaves the last good
+notebook in place.
 """
 
 import argparse
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -88,7 +93,24 @@ class Converter:
         return "\n".join(lines)
 
 
-def build_notebook():
+def check_float_order(tex, code, used):
+    """Table and figure numbers in the text follow the order of the LaTeX inputs, and the captions follow
+    the order of the show_table and show_figure calls. Stop if the two orders differ."""
+    for kind, call in (("tables", r"(?<!def )show_table\("), ("figures", r"(?<!def )show_figure\(")):
+        inputs = re.findall(rf"\\input\{{{kind}/([\w-]+)\}}", tex)
+        calls = []
+        for name in used:
+            for part in re.split(call, code[name])[1:]:
+                quoted = [q for q in re.findall(r'"([\w-]+)"', part) if q in inputs]
+                calls.append(quoted[0] if quoted else part[:40])
+        if calls != inputs:
+            raise SystemExit(f"{kind}: the LaTeX inputs {inputs} do not match the notebook's order {calls}")
+        stale = {f.stem for f in (ROOT / "report" / kind).glob("*.tex")} - set(inputs)
+        if stale:
+            raise SystemExit(f"report/{kind} holds files that the report no longer uses: {sorted(stale)}")
+
+
+def build_notebook(target):
     tex = TEX.read_text()
     body = tex.split(r"\begin{document}", 1)[1].split(r"\end{document}", 1)[0]
     convert, code = Converter(tex), code_cells()
@@ -132,21 +154,33 @@ def build_notebook():
     missing = set(code) - set(used)
     if missing:
         raise SystemExit(f"code cells without a marker in the LaTeX source: {sorted(missing)}")
+    check_float_order(tex, code, used)
     notebook = new_notebook(cells=cells, metadata={
         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
         "language_info": {"name": "python"}})
-    nbformat.write(notebook, NOTEBOOK)
-    print(f"wrote {NOTEBOOK.name}: {len(cells)} cells")
+    nbformat.write(notebook, target)
+    print(f"assembled {len(cells)} cells")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--no-execute", action="store_true", help="only rebuild the notebook text and code")
     ap.add_argument("--no-pdf", action="store_true", help="skip Tectonic")
     args = ap.parse_args()
-    build_notebook()
-    if not args.no_execute:
+    for tool in ["pandoc"] + ([] if args.no_pdf else ["tectonic"]):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"{tool} is not installed or not on PATH (see README.md, Reproduce)")
+    draft = ROOT / f".{NAME}.build.ipynb"
+    try:
+        build_notebook(draft)
         subprocess.run([sys.executable, "-m", "jupyter", "nbconvert", "--to", "notebook", "--execute", "--inplace",
-                        str(NOTEBOOK)], cwd=ROOT, check=True)
-    if not args.no_pdf and not args.no_execute:
-        subprocess.run(["tectonic", "--outdir", "output/pdf", f"report/{NAME}.tex"], cwd=ROOT, check=True)
+                        str(draft)], cwd=ROOT, check=True)
+        os.replace(draft, NOTEBOOK)
+        print(f"wrote {NOTEBOOK.name}")
+    finally:
+        draft.unlink(missing_ok=True)
+    if not args.no_pdf:
+        env = dict(os.environ)
+        stamp = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True)
+        if stamp.returncode == 0 and stamp.stdout.strip():
+            env.setdefault("SOURCE_DATE_EPOCH", stamp.stdout.strip())  # same commit, same PDF date
+        subprocess.run(["tectonic", "--outdir", "output/pdf", f"report/{NAME}.tex"], cwd=ROOT, check=True, env=env)

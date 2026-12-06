@@ -47,6 +47,7 @@ def initial_temperature(tt, rng, accept_rate, observe, deadline, keep_feasible=F
         samples += 1
         observe(now)
         if keep_feasible and tt.H == 0:
+            # Hand-off for the two-stage search: the caller descends from here and never uses a temperature.
             return 0.0, samples
         if tt.H == h0 and energy > e0:
             deltas.append(energy - e0)
@@ -58,6 +59,15 @@ def initial_temperature(tt, rng, accept_rate, observe, deadline, keep_feasible=F
 
 def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ratio=0.01, hill_climb=False,
            descend_when_feasible=False):
+    """Local search from a given timetable for `budget` seconds of process CPU time.
+
+    The two flags select the acceptance rule for a worsening move (dE > 0):
+    - neither flag: simulated annealing, accept with probability exp(-dE / T);
+    - hill_climb: never accept (run_hc);
+    - descend_when_feasible: anneal while the current timetable has hard violations and never accept once
+      it has none (run_sa_hc).
+    Moves with dE <= 0 are always accepted. Returns the best timetable seen, the number of candidates
+    scored within the budget, the time of the first feasible timetable, and the trace of improvements."""
     start = time.process_time()
     rng = random.Random(seed)
     tt = Timetable(inst, init_room, init_period)
@@ -97,7 +107,7 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
         if de <= 0:
             ok = True
         elif hill_climb or (descend_when_feasible and h0 == 0):
-            ok = False
+            ok = False  # also keeps temp out of the division below when calibration handed off with T0 = 0
         else:
             kind = "hard" if tt.H != h0 else "soft"
             worsening[kind] += 1

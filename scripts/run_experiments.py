@@ -1,4 +1,8 @@
-"""Reproduce all results: python scripts/run_experiments.py [--stage instances|tune|test|all]"""
+"""Run the main experiment: python scripts/run_experiments.py [--stage instances|tune|test|all]
+
+Generates the development and test instances, tunes on the development instances, and runs the held-out
+comparison. A rerun overwrites the archived instances and results and will not reproduce them exactly,
+because the search budget is CPU time (see README.md, Reproduce)."""
 
 import argparse
 import json

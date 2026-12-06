@@ -101,7 +101,7 @@ def run_jobs(jobs):
 
 
 def select_config(tuning):
-    """Highest mean feasibility; ties by mean S/L on instances where every configuration is feasible
+    """Highest mean feasibility; ties by mean S/L on instances where every tied configuration is feasible
     (at least 2 of 3 seeds); remaining ties by the predeclared grid order."""
     t = tuning.assign(feasible=tuning["H"] == 0, SL=tuning["S"] / tuning["L"])
     order = {p: i for i, p in enumerate(t["params"].drop_duplicates())}
