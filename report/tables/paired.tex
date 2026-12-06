@@ -1,0 +1,17 @@
+\begin{table}[H]\centering\small
+\caption{Paired comparisons on held-out instances. Penalty rows use instances where both methods were feasible in all three runs and compare per-instance median $S/L$; an instance is solved when at least two of three runs are feasible.}\label{tab:paired}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Comparison (first − second) & SA − GA & SA − HC & GA − HC\\ \midrule
+Jointly feasible instances & 96 & 95 & 97\\
+First method lower $S/L$ & 3 & 0 & 2\\
+Ties & 61 & 2 & 4\\
+Second method lower $S/L$ & 32 & 93 & 91\\
+Mean paired difference in $S/L$ & 0.0205 & 0.0722 & 0.0514\\
+Median paired difference in $S/L$ & 0.0000 & 0.0341 & 0.0323\\
+Wilcoxon $p$ & $6.3 \times 10^{-7}$ & $2.7 \times 10^{-17}$ & $7.9 \times 10^{-17}$\\
+Solved by first method only & 5 & 7 & 10\\
+Solved by second method only & 10 & 4 & 2\\
+McNemar $p$ (uncorrected) & 0.3018 & 0.5488 & 0.0386\\
+McNemar $p$ (Holm) & 0.6035 & 0.6035 & 0.1157\\
+\bottomrule\end{tabular}\end{table}
