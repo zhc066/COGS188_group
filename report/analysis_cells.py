@@ -134,13 +134,14 @@ settings = {
 }
 dev_greedy = dev.set_index("instance")
 baseline = 3 * int((dev_greedy["greedy_H"] == 0).sum())
-grids, tuning_rows = {}, []
+grids, tuning_rows, frames = {}, [], {}
 for method, (row_key, col_key, _, _) in settings.items():
     tuning = pd.read_csv(f"results/tuning_{method}.csv")
     tuning = pd.concat([tuning, tuning["params"].apply(json.loads).apply(pd.Series)], axis=1)
     tuning["feasible"] = tuning["H"] == 0
     tuning["feasible_start"] = tuning["instance"].map(dev_greedy["greedy_H"]) == 0
     tuning["unchanged"] = tuning["S"] == tuning["instance"].map(dev_greedy["greedy_S"])
+    frames[method] = tuning
     grids[method] = tuning.pivot_table(index=row_key, columns=col_key, values="feasible", aggfunc="sum")
     best = tuning[(tuning[row_key] == chosen[method][row_key]) & (tuning[col_key] == chosen[method][col_key])]
     start_ok = best[best["feasible_start"]]
@@ -171,6 +172,22 @@ show_table(pd.DataFrame(tuning_rows).set_index("Method"), "tuning",
            "The selected settings on the development instances: feasible runs, the best count among the other "
            "settings, repairs of the 18 infeasible-start runs, and feasible-start runs that returned the "
            "greedy start's penalty.")
+
+# The feasibility-first rule and preference quality: the selected annealing setting against a cooler one.
+tuning_compare = {}
+for label, setting in (("selected", chosen["SA"]), ("cooler", {"accept_rate": 0.2, "final_ratio": 0.01})):
+    d = frames["SA"][(frames["SA"]["accept_rate"] == setting["accept_rate"])
+                     & (frames["SA"]["final_ratio"] == setting["final_ratio"])]
+    ok = d[d["feasible_start"]]
+    tuning_compare[label] = {"feasible": int(d["feasible"].sum()), "improved": int((~ok["unchanged"]).sum()),
+                             "feasible_starts": len(ok)}
+    print(f"{label} annealing setting {setting}: {tuning_compare[label]}")
+
+# Acceptance rates of the selected setting (scripts/acceptance_diagnostic.py, development instances).
+acceptance = pd.read_csv("results/acceptance_diagnostic.csv")
+print(f"{len(acceptance)} diagnostic runs: moves that raise H were accepted in "
+      f"{int((acceptance['accept_rate_hard'] > 0).sum())}; median acceptance of worsening moves that leave H "
+      f"unchanged {acceptance['accept_rate_soft'].median():.3f}")
 
 # %% feasibility
 rates = allr.pivot_table(index="method", columns="u_target", values="feasible", aggfunc="mean").loc[METHODS]
@@ -497,6 +514,15 @@ show_table(table, "extension-penalty", "Mean penalty per meeting ($S/L$) on the 
            "start was feasible, each method's repaired runs, and per-instance medians on the common "
            f"infeasible-start instances that every method repaired in every run ({common_counts[BUDGETS[0]]} instances at {BUDGETS[0]:g} s, "
            f"{common_counts[BUDGETS[-1]]} at {BUDGETS[-1]:g} s).")
+# Exploratory: at five seconds annealing and the two-stage search both repair every infeasible start,
+# so they can be compared on all of them without selecting instances.
+slow_hard = ext[(ext["budget"] == BUDGETS[-1]) & (ext["greedy_H"] > 0)]
+pairwise = per_instance(slow_hard, "SA-HC").join(per_instance(slow_hard, "SA"), lsuffix="_two", rsuffix="_sa")
+assert pairwise["all_feasible_two"].all() and pairwise["all_feasible_sa"].all()
+print(f"{BUDGETS[-1]:g} s, all {len(pairwise)} infeasible-start instances: two-stage lower on "
+      f"{int((pairwise['SL_two'] < pairwise['SL_sa']).sum())}, annealing lower on "
+      f"{int((pairwise['SL_sa'] < pairwise['SL_two']).sum())}; mean per-instance median S/L "
+      f"{pairwise['SL_two'].mean():.3f} against {pairwise['SL_sa'].mean():.3f}")
 print("greedy feasibility by target utilization on the new instances:",
       ext_inst.groupby("u_target")["greedy_H"].agg(lambda h: round(100 * (h == 0).mean())).to_dict())
 
@@ -523,6 +549,72 @@ axes[1].legend([plt.Rectangle((0, 0), 1, 1, color="#555555", alpha=a) for a in (
 show_figure(fig, "extension", "Follow-up experiment. Left: share of runs that had reached feasibility by each CPU "
             "time in the five-second runs. Right: mean penalty per meeting on the infeasible-start instances that "
             "every method repaired in every run; the two budgets cover different sets of instances.")
+
+# %% cohorts
+def cohort_burden(instance, period):
+    """Idle periods per week and first- or last-period meetings per week, for each cohort."""
+    idle, edge = [], []
+    for courses in instance.cohort_courses:
+        periods = [period[m] for c in courses for m in instance.course_meeting_ids[c]]
+        gaps = 0
+        for day in range(DAYS):
+            slots = sorted({p % PERIODS_PER_DAY for p in periods if p // PERIODS_PER_DAY == day})
+            if slots:
+                gaps += slots[-1] - slots[0] + 1 - len(slots)
+        idle.append(gaps)
+        edge.append(sum(p in instance.undesirable_set for p in periods))
+    return np.array(idle), np.array(edge)
+
+
+def burden_row(instance, period):
+    idle, edge = cohort_burden(instance, period)
+    return {"idle_mean": idle.mean() / DAYS, "idle_worst": idle.max() / DAYS,
+            "edge_mean": edge.mean(), "edge_worst": edge.max()}
+
+
+# The 87 follow-up instances with a feasible greedy start, where every method schedules the same meetings.
+easy_ids = ext_inst.loc[ext_inst["greedy_H"] == 0, "instance"]
+start_rows = {}
+for name in easy_ids:
+    greedy_start = json.loads(Path(f"data/instances/confirm/{name}.greedy.json").read_text())
+    start_rows[name] = burden_row(loaded[name], greedy_start["period"])
+starts = pd.DataFrame(start_rows).T
+searched = []
+with gzip.open("results/extension_assignments.jsonl.gz", "rt") as f:
+    for line in f:
+        saved = json.loads(line)
+        if saved["budget"] == BUDGETS[0] and saved["instance"] in start_rows:
+            searched.append({"instance": saved["instance"], "method": saved["method"], "seed": saved["seed"],
+                             **burden_row(loaded[saved["instance"]], saved["period"])})
+searched = pd.DataFrame(searched).merge(
+    ext_runs[ext_runs["budget"] == BUDGETS[0]][["instance", "method", "seed", "S", "G", "U"]],
+    on=["instance", "method", "seed"])
+assert np.allclose(searched["idle_mean"] * DAYS * searched["instance"].map(lambda n: loaded[n].K), searched["G"])
+
+measures = ["idle_mean", "idle_worst", "edge_mean", "edge_worst"]
+by_method = searched.groupby(["method", "instance"])[measures].median().groupby("method").mean()
+by_method.loc["Greedy"] = starts[measures].astype(float).mean()
+table = by_method.loc[["Greedy"] + EXT].map(lambda v: num(v, 2))
+table.columns = pd.MultiIndex.from_tuples([("Idle periods per day", "Mean cohort"), ("Idle periods per day", "Worst cohort"),
+                                           ("Edge meetings per week", "Mean cohort"),
+                                           ("Edge meetings per week", "Worst cohort")])
+table.index = pd.Index([NAMES[m] for m in ["Greedy"] + EXT], name="Method")
+show_table(table, "cohorts", f"Cohort burden at one second on the {len(starts)} follow-up instances with a feasible "
+           "greedy start: idle periods per day and meetings in the first or last period of a day per week, for the "
+           "average cohort and for the worst-off cohort of each timetable (median over seeds, mean over instances).")
+
+start_s = ext_inst.set_index("instance")["greedy_S"]
+searched["lower_total"] = searched["S"] < searched["instance"].map(start_s)
+searched["worst_cohort_worse"] = ((searched["idle_worst"] > searched["instance"].map(starts["idle_worst"]))
+                                  | (searched["edge_worst"] > searched["instance"].map(starts["edge_worst"])))
+traded = searched[searched["lower_total"] & searched["worst_cohort_worse"]]
+trade_example = searched[(searched["instance"] == "confirm_n20_u0.4_0") & (searched["method"] == "HC")
+                   & (searched["seed"] == 1)].iloc[0]
+print(f"{traded['instance'].nunique()} of {len(starts)} instances have a run with a lower total penalty but a heavier "
+      "worst-cohort burden")
+print(f"example {trade_example['instance']}, hill climbing, seed 1: total penalty {int(start_s[trade_example['instance']])} -> "
+      f"{int(trade_example['S'])}; worst cohort's edge meetings per week "
+      f"{int(starts.loc[trade_example['instance'], 'edge_worst'])} -> {int(trade_example['edge_worst'])}")
 
 # %% timetable
 example_id = test.loc[(test["n_courses"] == 20) & (test["u_target"] == 0.4) & (test["greedy_H"] == 0),
@@ -644,4 +736,15 @@ dev_bad = int((dev["greedy_H"] > 0).sum())
 assert dev_bad == 6
 assert [round(common_means[1.0][m], 3) for m in ("SA-HC", "SA", "GA", "HC")] == [0.420, 0.667, 0.507, 0.390]
 assert [round(common_means[5.0][m], 3) for m in ("SA-HC", "HC", "GA", "SA")] == [0.339, 0.351, 0.449, 0.622]
+assert tuning_compare == {"selected": {"feasible": 67, "improved": 7, "feasible_starts": 63},
+                          "cooler": {"feasible": 66, "improved": 45, "feasible_starts": 63}}
+assert len(acceptance) == 81 and (acceptance["accept_rate_hard"] == 0).all()
+assert 0.45 <= acceptance["accept_rate_soft"].median() <= 0.55
+assert (len(pairwise), int((pairwise["SL_two"] < pairwise["SL_sa"]).sum())) == (48, 47)
+assert (round(pairwise["SL_two"].mean(), 3), round(pairwise["SL_sa"].mean(), 3)) == (0.342, 0.649)
+assert (traded["instance"].nunique(), len(starts), len(searched)) == (24, 87, 87 * 4 * 3)
+assert (int(start_s[trade_example["instance"]]), int(trade_example["S"])) == (9, 6)
+assert (int(starts.loc[trade_example["instance"], "edge_worst"]), int(trade_example["edge_worst"])) == (2, 3)
+assert [round(by_method.loc[m, "idle_worst"], 2) for m in ("HC", "SA-HC")] == [0.62, 0.63]
+assert [round(by_method.loc[m, "idle_mean"], 2) for m in ("HC", "SA-HC")] == [0.25, 0.24]
 print("the numerical claims checked here match the archived results")

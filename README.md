@@ -18,6 +18,7 @@ We tested ways to build a university course timetable when several classes need 
 | `scripts/run_experiments.py` | Generates instances, tunes on development instances, and runs the held-out comparison. |
 | `scripts/run_extension.py` | Follow-up experiment: 135 new instances, all methods plus the two-stage search, one- and five-second budgets, on one machine. |
 | `scripts/build_report.py` | Rebuilds the notebook, every table and figure, and the PDF from the saved results. |
+| `scripts/acceptance_diagnostic.py` | Reruns the selected annealing setting on the development instances to record how often each kind of worsening move is accepted (`results/acceptance_diagnostic.csv`). |
 | `report/` | LaTeX source of the report, the notebook's code cells (`analysis_cells.py`), and the generated tables and figures. |
 | `data/instances/` | Development, test, and follow-up (`confirm/`) problems with their greedy starts. The generator’s feasibility certificates are in `hidden/`. |
 | `results/` | Saved runs, tuning results, selected settings, and instance summaries used in the final report. `extension_assignments.jsonl.gz` holds every final timetable of the follow-up experiment. |
