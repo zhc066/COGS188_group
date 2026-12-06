@@ -1,0 +1,13 @@
+\begin{table}[H]\centering\small
+\caption{Follow-up experiment on 135 new instances, all methods on one macOS machine. Feasible runs, repairs of the 48 infeasible greedy starts (three runs each), and mean objective evaluations per run at each search budget.}\label{tab:extension-feasibility}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{1 s} & \multicolumn{3}{c}{5 s}\\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Method & Feasible (\%) & Repaired runs & Evaluations & Feasible (\%) & Repaired runs & Evaluations\\ \midrule
+Greedy & 64.4 & — & — & 64.4 & — & —\\
+Hill climbing & 90.9 & 107 of 144 & 49,397 & 94.1 & 120 of 144 & 247,029\\
+Simulated annealing & 95.3 & 125 of 144 & 48,679 & 100.0 & 144 of 144 & 242,959\\
+Genetic algorithm & 95.1 & 124 of 144 & 49,031 & 99.0 & 140 of 144 & 238,551\\
+Two-stage (SA, then HC) & 95.6 & 126 of 144 & 49,150 & 100.0 & 144 of 144 & 247,829\\
+\bottomrule\end{tabular}\end{table}

@@ -1,0 +1,12 @@
+\begin{table}[H]\centering\small
+\caption{Mean preference penalty per meeting ($S/L$) of feasible runs by target utilization $u$: all feasible runs, runs on the 87 instances whose greedy start was feasible, and runs that repaired an infeasible start.}\label{tab:penalty}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{All feasible runs} & \multicolumn{3}{c}{Feasible greedy start} & \multicolumn{2}{c}{Repaired runs}\\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-9}
+Method & $0.4$ & $0.6$ & $0.8$ & $0.4$  & $0.6$  & $0.8$  & Runs & $S/L$\\ \midrule
+Greedy & 0.418 & 0.488 & 0.563 & 0.418 & 0.488 & 0.563 & — & —\\
+Hill climbing & 0.382 & 0.427 & 0.501 & 0.376 & 0.417 & 0.495 & 51 & 0.503\\
+Simulated annealing & 0.447 & 0.532 & 0.632 & 0.416 & 0.479 & 0.559 & 65 & 0.772\\
+Genetic algorithm & 0.421 & 0.494 & 0.597 & 0.406 & 0.467 & 0.547 & 74 & 0.627\\
+\bottomrule\end{tabular}\end{table}

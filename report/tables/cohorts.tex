@@ -1,0 +1,13 @@
+\begin{table}[H]\centering\small
+\caption{Cohort burden at one second on the 87 follow-up instances with a feasible greedy start: idle periods per day and meetings in the first or last period of a day per week, for the average cohort and for the worst-off cohort of each timetable (median over seeds, mean over instances).}\label{tab:cohorts}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Idle periods per day} & \multicolumn{2}{c}{Edge meetings per week}\\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+Method & Mean cohort & Worst cohort & Mean cohort & Worst cohort\\ \midrule
+Greedy & 0.43 & 0.95 & 3.39 & 5.63\\
+Hill climbing & 0.25 & 0.62 & 3.01 & 5.13\\
+Simulated annealing & 0.40 & 0.90 & 3.36 & 5.59\\
+Genetic algorithm & 0.34 & 0.78 & 3.23 & 5.39\\
+Two-stage (SA, then HC) & 0.24 & 0.63 & 3.01 & 5.13\\
+\bottomrule\end{tabular}\end{table}
