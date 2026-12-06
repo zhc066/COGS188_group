@@ -1,4 +1,5 @@
-"""Simulated annealing and its hill-climbing ablation (same moves, accept only if dE <= 0)."""
+"""Simulated annealing, its hill-climbing ablation (same moves, accept only if dE <= 0), and a
+two-stage variant that anneals while the timetable has hard violations and descends once it is feasible."""
 
 import math
 import random
@@ -25,11 +26,12 @@ def _propose(tt, rng):
     return lambda: tt.swap(m1, m2)
 
 
-def initial_temperature(tt, rng, accept_rate, observe, deadline):
+def initial_temperature(tt, rng, accept_rate, observe, deadline, keep_feasible=False):
     """T0 from worsening moves that leave H unchanged, so that exp(-median/T0) = accept_rate.
 
     Every sampled timetable is passed to observe() before the move is undone, so a better
-    timetable seen while calibrating still counts as found within the budget."""
+    timetable seen while calibrating still counts as found within the budget. With keep_feasible,
+    the first sampled timetable without hard violations is kept instead of undone and sampling stops."""
     deltas = []
     samples = 0
     for _ in range(T0_SAMPLES):
@@ -44,6 +46,8 @@ def initial_temperature(tt, rng, accept_rate, observe, deadline):
             break
         samples += 1
         observe(now)
+        if keep_feasible and tt.H == 0:
+            return 0.0, samples
         if tt.H == h0 and energy > e0:
             deltas.append(energy - e0)
         undo()
@@ -52,7 +56,8 @@ def initial_temperature(tt, rng, accept_rate, observe, deadline):
     return -statistics.median(deltas) / math.log(accept_rate), samples
 
 
-def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ratio=0.01, hill_climb=False):
+def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ratio=0.01, hill_climb=False,
+           descend_when_feasible=False):
     start = time.process_time()
     rng = random.Random(seed)
     tt = Timetable(inst, init_room, init_period)
@@ -71,8 +76,9 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
 
     evals = 0
     t0 = 0.0
-    if not hill_climb:
-        t0, evals = initial_temperature(tt, rng, accept_rate, observe, start + budget)
+    if not hill_climb and not (descend_when_feasible and tt.H == 0):
+        t0, evals = initial_temperature(tt, rng, accept_rate, observe, start + budget,
+                                        keep_feasible=descend_when_feasible)
 
     accepted = {"hard": 0, "soft": 0}
     worsening = {"hard": 0, "soft": 0}
@@ -90,7 +96,7 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
         evals += 1
         if de <= 0:
             ok = True
-        elif hill_climb:
+        elif hill_climb or (descend_when_feasible and h0 == 0):
             ok = False
         else:
             kind = "hard" if tt.H != h0 else "soft"
@@ -111,3 +117,13 @@ def run_sa(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ra
 
 def run_hc(inst, init_room, init_period, budget, seed):
     return run_sa(inst, init_room, init_period, budget, seed, hill_climb=True)
+
+
+def run_sa_hc(inst, init_room, init_period, budget, seed, accept_rate=0.5, final_ratio=0.01):
+    """Two-stage search: simulated annealing while the current timetable has hard violations,
+    hill climbing (accept only if dE <= 0) from the first feasible timetable onward.
+
+    A feasible start is hill climbing from the first move. Because M outweighs any preference
+    change, descent never re-enters infeasibility, so the switch happens at most once."""
+    return run_sa(inst, init_room, init_period, budget, seed, accept_rate=accept_rate,
+                  final_ratio=final_ratio, descend_when_feasible=True)
