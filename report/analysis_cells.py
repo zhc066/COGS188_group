@@ -288,8 +288,10 @@ print("feasible-start instances (of 87) where the median penalty improved on gre
 # %% hypothesis1
 sa, hc = per_instance(allr, "SA"), per_instance(allr, "HC")
 joint = sa.join(hc, lsuffix="_sa", rsuffix="_hc")
-joint = joint[joint["all_feasible_sa"] & joint["all_feasible_hc"]].join(start[["n_courses", "u_target"]])
-joint["diff"] = joint["SL_sa"] - joint["SL_hc"]
+joint = joint[joint["all_feasible_sa"] & joint["all_feasible_hc"]].join(start[["n_courses", "u_target", "L"]])
+# Subtract integer median penalties before normalizing so equal fractions stay tied in the rank test.
+median_penalty = stoch.groupby(["instance", "method"])["S"].median().unstack()
+joint["diff"] = (median_penalty["SA"] - median_penalty["HC"]) / joint["L"]
 cells = joint.groupby(["n_courses", "u_target"])["diff"].agg(["size", "median"])
 table = pd.DataFrame({(f"$u = {u}$", stat): [f"{int(cells.loc[(n, u), 'size'])}" if stat == "Instances"
                                               else num(cells.loc[(n, u), "median"]) for n in (20, 40, 60)]
@@ -612,7 +614,7 @@ for row in summary:
 by_method_u = allr.pivot_table(index="method", columns="u_target", values="feasible", aggfunc="sum")
 assert (by_method_u.loc["SA"] - by_method_u.loc["HC"]).astype(int).tolist() == [4, 3, 7]
 assert (by_method_u.loc[METHODS].diff(axis=1).iloc[:, 1:] <= 0).all().all()
-assert list(trend_p) == [20] and round(trend_p[20], 4) == 0.9994
+assert list(trend_p) == [20] and round(trend_p[20], 4) == 0.9996
 assert pooled == {0.4: 63.0, 0.6: 102.0, 0.8: 140.5}
 big = test[test["n_courses"] == 60]
 assert (big["L"].min(), big["L"].max(), big["R"].min(), big["R"].max()) == (132, 147, 6, 12)
