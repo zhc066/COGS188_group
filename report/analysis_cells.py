@@ -574,16 +574,28 @@ def burden_row(instance, period):
 
 # The 87 follow-up instances with a feasible greedy start, where every method schedules the same meetings.
 easy_ids = ext_inst.loc[ext_inst["greedy_H"] == 0, "instance"]
+example_instance = "confirm_n20_u0.4_0"
+example_seed = 1
+example_cohort = 4  # Fifth cohort in the instance's stored order.
 start_rows = {}
+weekly_loads = {}
 for name in easy_ids:
     greedy_start = json.loads(Path(f"data/instances/confirm/{name}.greedy.json").read_text())
-    start_rows[name] = burden_row(loaded[name], greedy_start["period"])
+    problem = loaded[name]
+    start_rows[name] = burden_row(problem, greedy_start["period"])
+    weekly_loads[name] = [sum(problem.course_meetings[c] for c in courses) for courses in problem.cohort_courses]
+    if name == example_instance:
+        example_before = cohort_burden(problem, greedy_start["period"])[1][example_cohort]
+mean_load = np.mean([np.mean(loads) for loads in weekly_loads.values()])
+max_load = np.mean([max(loads) for loads in weekly_loads.values()])
 starts = pd.DataFrame(start_rows).T
 searched = []
 with gzip.open("results/extension_assignments.jsonl.gz", "rt") as f:
     for line in f:
         saved = json.loads(line)
         if saved["budget"] == BUDGETS[0] and saved["instance"] in start_rows:
+            if (saved["instance"], saved["method"], saved["seed"]) == (example_instance, "HC", example_seed):
+                example_after = cohort_burden(loaded[example_instance], saved["period"])[1][example_cohort]
             searched.append({"instance": saved["instance"], "method": saved["method"], "seed": saved["seed"],
                              **burden_row(loaded[saved["instance"]], saved["period"])})
 searched = pd.DataFrame(searched).merge(
@@ -601,15 +613,16 @@ table.columns = pd.MultiIndex.from_tuples([("Idle periods per day", "Mean cohort
 table.index = pd.Index([NAMES[m] for m in ["Greedy"] + EXT], name="Method")
 show_table(table, "cohorts", f"Cohort burden at one second on the {len(starts)} follow-up instances with a feasible "
            "greedy start: idle periods per day and meetings in the first or last period of a day per week, for the "
-           "average cohort and for the worst-off cohort of each timetable (median over seeds, mean over instances).")
+           "mean and maximum across cohorts, calculated separately for each measure (median over seeds, mean over "
+           f"instances). Weekly meeting loads averaged {mean_load:.1f} per cohort and {max_load:.1f} for the busiest cohort.")
 
 start_s = ext_inst.set_index("instance")["greedy_S"]
 searched["lower_total"] = searched["S"] < searched["instance"].map(start_s)
 searched["worst_cohort_worse"] = ((searched["idle_worst"] > searched["instance"].map(starts["idle_worst"]))
                                   | (searched["edge_worst"] > searched["instance"].map(starts["edge_worst"])))
 traded = searched[searched["lower_total"] & searched["worst_cohort_worse"]]
-trade_example = searched[(searched["instance"] == "confirm_n20_u0.4_0") & (searched["method"] == "HC")
-                   & (searched["seed"] == 1)].iloc[0]
+trade_example = searched[(searched["instance"] == example_instance) & (searched["method"] == "HC")
+                         & (searched["seed"] == example_seed)].iloc[0]
 print(f"{traded['instance'].nunique()} of {len(starts)} instances have a run with a lower total penalty but a heavier "
       "worst-cohort burden")
 print(f"example {trade_example['instance']}, hill climbing, seed 1: total penalty {int(start_s[trade_example['instance']])} -> "
@@ -739,11 +752,15 @@ assert [round(common_means[5.0][m], 3) for m in ("SA-HC", "HC", "GA", "SA")] == 
 assert tuning_compare == {"selected": {"feasible": 67, "improved": 7, "feasible_starts": 63},
                           "cooler": {"feasible": 66, "improved": 45, "feasible_starts": 63}}
 assert len(acceptance) == 81 and (acceptance["accept_rate_hard"] == 0).all()
-assert 0.45 <= acceptance["accept_rate_soft"].median() <= 0.55
+assert set(zip(acceptance["instance"], acceptance["seed"])) == {(i, seed) for i in dev["instance"] for seed in (0, 1, 2)}
+assert acceptance["accept_rate_soft"].notna().all()
+assert round(100 * acceptance["accept_rate_soft"].median(), 1) == 49.8
 assert (len(pairwise), int((pairwise["SL_two"] < pairwise["SL_sa"]).sum())) == (48, 47)
 assert (round(pairwise["SL_two"].mean(), 3), round(pairwise["SL_sa"].mean(), 3)) == (0.342, 0.649)
 assert (traded["instance"].nunique(), len(starts), len(searched)) == (24, 87, 87 * 4 * 3)
 assert (int(start_s[trade_example["instance"]]), int(trade_example["S"])) == (9, 6)
+assert (weekly_loads[example_instance][example_cohort], example_before, example_after) == (12, 2, 3)
+assert (round(mean_load, 1), round(max_load, 1)) == (15.5, 20.3)
 assert (int(starts.loc[trade_example["instance"], "edge_worst"]), int(trade_example["edge_worst"])) == (2, 3)
 assert [round(by_method.loc[m, "idle_worst"], 2) for m in ("HC", "SA-HC")] == [0.62, 0.63]
 assert [round(by_method.loc[m, "idle_mean"], 2) for m in ("HC", "SA-HC")] == [0.25, 0.24]
