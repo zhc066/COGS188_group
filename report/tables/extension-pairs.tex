@@ -1,0 +1,12 @@
+\begin{table}[!htbp]\centering\small
+\caption{Post hoc comparisons among the 48 initially infeasible follow-up instances. Each row includes the instances that both methods repaired with all three seeds. Counts compare the per-instance medians of $S/L$, and the penalty columns average those medians. Two-sided Wilcoxon signed-rank $p$-values are unadjusted.}\label{tab:extension-pairs}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Other method, budget & Instances & Two-stage lower & Two-stage higher & Two-stage $S/L$ & Other $S/L$ & Wilcoxon $p$\\ \midrule
+Hill climbing, 1 s & 22 & 3 & 15 & 0.450 & 0.399 & 0.0072\\
+Hill climbing, 5 s & 34 & 19 & 9 & 0.339 & 0.351 & 0.0772\\
+Annealing, 1 s & 34 & 33 & 0 & 0.445 & 0.715 & $3.8 \times 10^{-7}$\\
+Annealing, 5 s & 48 & 47 & 1 & 0.342 & 0.649 & $2.2 \times 10^{-9}$\\
+Genetic algorithm, 1 s & 31 & 23 & 7 & 0.448 & 0.503 & 0.0079\\
+Genetic algorithm, 5 s & 46 & 43 & 3 & 0.344 & 0.448 & $5.6 \times 10^{-9}$\\
+\bottomrule\end{tabular}\end{table}

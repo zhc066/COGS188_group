@@ -1,12 +1,12 @@
-\begin{table}[H]\centering\small
-\caption{Mean penalty per meeting ($S/L$) on the new instances: runs whose greedy start was feasible, each method's repaired runs, and per-instance medians on the common infeasible-start instances that every method repaired in every run (19 instances at 1 s, 34 at 5 s).}\label{tab:extension-penalty}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{table}[!htbp]\centering\small
+\caption{On the 87 feasible greedy starts, the two-stage search begins with hill climbing and the table reports mean penalty per meeting ($S/L$) across runs. The planned secondary analysis averages per-instance medians across initially infeasible follow-up instances that all four methods repaired with all three seeds (19 of 48 at 1 s and 34 of 48 in the descriptive repeat at 5 s).}\label{tab:extension-penalty}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
- & \multicolumn{3}{c}{1 s} & \multicolumn{3}{c}{5 s}\\
-\cmidrule(lr){2-4} \cmidrule(lr){5-7}
-Method & Start feasible & Repaired & Common & Start feasible & Repaired & Common\\ \midrule
-Hill climbing & 0.346 & 0.418 & 0.390 & 0.280 & 0.349 & 0.351\\
-Simulated annealing & 0.467 & 0.752 & 0.667 & 0.451 & 0.647 & 0.622\\
-Genetic algorithm & 0.424 & 0.532 & 0.507 & 0.373 & 0.450 & 0.449\\
-Two-stage (SA, then HC) & 0.345 & 0.490 & 0.420 & 0.280 & 0.343 & 0.339\\
+ & \multicolumn{2}{c}{1 s} & \multicolumn{2}{c}{5 s}\\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+Method & Feasible start & Repaired by all & Feasible start & Repaired by all\\ \midrule
+Hill climbing & 0.346 & 0.390 & 0.280 & 0.351\\
+Simulated annealing & 0.467 & 0.667 & 0.451 & 0.622\\
+Genetic algorithm & 0.424 & 0.507 & 0.373 & 0.449\\
+Two-stage (SA, then HC) & 0.345 & 0.420 & 0.280 & 0.339\\
 \bottomrule\end{tabular}\end{table}

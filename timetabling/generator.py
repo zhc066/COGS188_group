@@ -9,7 +9,7 @@ Calibration targets (Fall 2025 schedule file and the Classroom Attributes report
 import math
 import random
 
-from .instance import Instance, P, DAYS, PERIODS_PER_DAY, day_of
+from .instance import Instance, P, day_of
 
 P_TWO_MEETINGS = 789 / (789 + 377)
 Z90 = 1.2815515655446004

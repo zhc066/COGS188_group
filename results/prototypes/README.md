@@ -1,7 +1,10 @@
 # Prototype runs behind the follow-up experiment
 
 These are the exploratory runs that led to the two-stage search. They are kept so the path to the
-follow-up experiment is visible. They are not part of the reported results.
+follow-up experiment is visible. They are not part of the reported method comparisons. The report cites their
+repair counts to illustrate variation across machines and sessions and to
+describe an exploratory comparison of conflict repair followed by hill
+climbing with hill climbing alone.
 
 Both ran on the 135 held-out test instances, one CPU second per run, three seeds, on the macOS machine
 used for the follow-up, with all methods rerun in the same session.
@@ -19,5 +22,6 @@ A first attempt at the follow-up on those confirmation instances, with budgets o
 seconds and the first version of the two-stage search, was stopped before it wrote any results. The
 reported follow-up then used the corrected search and the one- and five-second budgets.
 
-The scripts expect to be run from a scratch folder next to a copy of the repository and are kept for
-reference only.
+The scripts find the repository from their own location and are kept for reference only. Each takes an
+output path and a comma-separated list of budgets, for example
+`python results/prototypes/sa_then_hc_first_version.py /tmp/runs.csv 1`.

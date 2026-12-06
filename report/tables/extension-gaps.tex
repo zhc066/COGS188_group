@@ -1,12 +1,11 @@
-\begin{table}[H]\centering\small
-\caption{Feasibility of the two-stage search minus each other method on the new instances, in percentage points, with instance-level bootstrap intervals.}\label{tab:extension-gaps}
-\begin{tabular}{@{}lrrr@{}}
+\begin{table}[!htbp]\centering\small
+\caption{Differences in follow-up feasibility rates in percentage points. The first three comparisons at one second were planned (one primary and two secondary). The last two were post hoc. The unadjusted 95\% bootstrap intervals resample paired instances within size and utilization strata. Counts show how many of the 135 instances favored the first or second method in number of feasible one-second runs. Five-second differences are descriptive.}\label{tab:extension-gaps}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Budget & Comparison & Difference (points) & 95\% interval\\ \midrule
-1 s & Two-stage minus hill climbing & 4.7 & 1.5 to 8.1\\
-1 s & Two-stage minus simulated annealing & 0.2 & −0.5 to 1.0\\
-1 s & Two-stage minus genetic algorithm & 0.5 & −1.7 to 3.0\\
-5 s & Two-stage minus hill climbing & 5.9 & 3.2 to 9.1\\
-5 s & Two-stage minus simulated annealing & 0.0 & 0.0 to 0.0\\
-5 s & Two-stage minus genetic algorithm & 1.0 & 0.0 to 2.5\\
+Comparison (first − second) & 1 s & 95\% interval & Instances & 5 s\\ \midrule
+Two-stage − hill climbing (primary) & 4.7 & 1.5 to 8.1 & 17 / 7 & 5.9\\
+Two-stage − annealing (secondary) & 0.2 & −0.5 to 1.0 & 2 / 1 & 0.0\\
+Two-stage − genetic algorithm (secondary) & 0.5 & −1.7 to 3.0 & 8 / 7 & 1.0\\
+Annealing − hill climbing (post hoc) & 4.4 & 1.5 to 7.7 & 17 / 7 & 5.9\\
+Genetic algorithm − hill climbing (post hoc) & 4.2 & 1.2 to 7.2 & 17 / 3 & 4.9\\
 \bottomrule\end{tabular}\end{table}

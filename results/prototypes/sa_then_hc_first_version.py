@@ -2,7 +2,7 @@
 import json, math, os, random, sys, time
 from multiprocessing import Pool
 
-REPO = "/Users/allen/Desktop/Cogs 188/COGS188_group"
+REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, REPO)
 from timetabling.instance import Instance
 from timetabling.score import Timetable, evaluate
