@@ -416,6 +416,15 @@ joint = sa.join(hc, lsuffix="_sa", rsuffix="_hc")
 joint = joint[joint["all_feasible_sa"] & joint["all_feasible_hc"]].join(start[["n_courses", "u_target"]])
 # Subtract the median penalties before dividing by the meeting count, so equal differences stay tied.
 joint["diff"] = (joint["S_sa"] - joint["S_hc"]) / joint["L_sa"]
+# Post hoc breakdown of HC wins by the feasibility of the greedy start.
+initially_feasible = start.loc[joint.index, "greedy_H"] == 0
+for feasible, expected in [(True, (85, 87)), (False, (8, 8))]:
+    delta = joint.loc[initially_feasible == feasible, "diff"]
+    wins = int((delta > 0).sum())
+    assert (wins, len(delta)) == expected
+    group = "initially feasible" if feasible else "initially infeasible"
+    print(f"HC lower than SA on {wins}/{len(delta)} {group} instances in the held-out paired sample (post hoc)")
+
 cells = joint.groupby(["n_courses", "u_target"])["diff"].agg(["size", "median"])
 table = pd.DataFrame({(f"$u = {u}$", stat): [f"{int(cells.loc[(n, u), 'size'])}" if stat == "Instances"
                                               else num(cells.loc[(n, u), "median"]) for n in (20, 40, 60)]
@@ -665,19 +674,24 @@ axes[0].axhline(100 * greedy_ok / len(ext_inst), color=STYLE["Greedy"][0], ls=ST
 axes[0].set(xlabel=f"CPU seconds after the greedy start ({BUDGETS[-1]:g} s runs)", ylabel="Runs feasible so far (%)")
 axes[0].grid(alpha=0.25)
 axes[0].legend(loc="center right")
-x = np.arange(len(EXT))
-for k, b in enumerate(BUDGETS):
-    axes[1].bar(x + (k - 0.5) * 0.38, common_means[b][EXT], width=0.36, color=[STYLE[m][0] for m in EXT],
-                hatch="" if k == 0 else "////", edgecolor="black", lw=0.4, alpha=0.55 if k == 0 else 1.0)
-axes[1].set_xticks(x, ["HC", "SA", "GA", "Two-stage"])
-axes[1].set(ylabel="$S/L$, instances repaired by all", ylim=(0, 0.8))
-axes[1].legend([plt.Rectangle((0, 0), 1, 1, facecolor="#999999", hatch=h, edgecolor="black", lw=0.4, alpha=a)
-                for h, a in (("", 0.55), ("////", 1.0))],
-               [f"{b:g} s ({common_counts[b]} instances)" for b in BUDGETS], loc="upper right")
-show_figure(fig, "extension", "Follow-up experiment. Left: share of runs that had reached feasibility by each CPU "
-            "time in the five-second runs. Right: mean penalty per meeting on the infeasible-start instances that "
-            "all four methods repaired in every run; the two budgets cover different sets of instances (HC hill "
-            "climbing, SA simulated annealing, GA genetic algorithm).")
+# Group methods by budget. The two samples differ in which instances all methods repaired.
+ax = axes[1]
+x = np.array([0, 1, 2, 3.25])
+offsets = np.arange(len(BUDGETS)) * 5.3
+for offset, b in zip(offsets, BUDGETS):
+    for pos, m in zip(x + offset, EXT):
+        ax.bar(pos, common_means[b][m], width=0.8, color=STYLE[m][0],
+               hatch=STYLE[m][3][:2], edgecolor="black", lw=0.4, alpha=0.8)
+    ax.annotate(f"{b:g} s ({common_counts[b]} instances)", (x.mean() + offset, 0),
+                xycoords=ax.get_xaxis_transform(), xytext=(0, -18),
+                textcoords="offset points", ha="center", va="top")
+ax.set_xticks(np.concatenate([x + offset for offset in offsets]), ["HC", "SA", "GA", "SA→HC"] * len(BUDGETS))
+ax.set(ylabel="Mean of instance medians ($S/L$)", ylim=(0, 0.8))
+show_figure(fig, "extension", "Follow-up experiment. The left panel shows the percentage of five-second runs "
+            "that had reached feasibility by each CPU time. The right panel compares methods within each budget "
+            "on initially infeasible instances that all four repaired in every run. Bars show the mean of the "
+            "per-instance median penalties per meeting. The two budgets cover different sets of instances "
+            "(HC hill climbing, SA simulated annealing, GA genetic algorithm, SA→HC two-stage search).")
 
 # %% sensitivity
 # Post hoc sensitivity check (scripts/run_sensitivity.py). The selected annealing setting was chosen for
