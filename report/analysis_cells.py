@@ -145,9 +145,9 @@ for method, (row_key, col_key, _, _) in settings.items():
     best = tuning[(tuning[row_key] == chosen[method][row_key]) & (tuning[col_key] == chosen[method][col_key])]
     start_ok = best[best["feasible_start"]]
     tuning_rows.append({"Method": NAMES[method], "Feasible runs": f"{best['feasible'].sum()} of {len(best)}",
-                        "Next-best setting": f"{np.sort(grids[method].to_numpy().ravel())[-2]} of {len(best)}",
+                        "Runner-up feasible runs": f"{np.sort(grids[method].to_numpy().ravel())[-2]} of {len(best)}",
                         "Repaired runs": f"{best['feasible'].sum() - baseline} of {len(best) - baseline}",
-                        "Start returned unchanged": f"{start_ok['unchanged'].sum()} of {len(start_ok)}"})
+                        "Greedy penalty retained": f"{start_ok['unchanged'].sum()} of {len(start_ok)}"})
 
 fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.7), layout="constrained")
 for ax, (method, (row_key, col_key, ylabel, xlabel)) in zip(axes, settings.items()):
@@ -168,8 +168,9 @@ show_figure(fig, "development-tuning",
             f"Feasible development runs out of 81 for each configuration. {baseline} runs start from a feasible "
             "greedy timetable, so a count of 63 means no run was repaired. Boxes mark the selected settings.")
 show_table(pd.DataFrame(tuning_rows).set_index("Method"), "tuning",
-           "The selected settings on the development instances. Repaired runs start from an infeasible greedy "
-           "timetable; the last column counts feasible-start runs that returned the greedy penalty.")
+           "The selected settings on the development instances: feasible runs, the best count among the other "
+           "settings, repairs of the 18 infeasible-start runs, and feasible-start runs that returned the "
+           "greedy start's penalty.")
 
 # %% feasibility
 rates = allr.pivot_table(index="method", columns="u_target", values="feasible", aggfunc="mean").loc[METHODS]
@@ -298,6 +299,27 @@ show_table(table, "hypothesis1", "Paired penalty difference, simulated annealing
            "feasible held-out instances: number of instances and median difference in per-instance median $S/L$. "
            "Positive values favor hill climbing.")
 
+
+def jonckheere(groups):
+    """Jonckheere-Terpstra statistic: pairs ordered upward across the ordered groups, ties counted as half."""
+    return sum(float((b[None, :] > a[:, None]).sum() + 0.5 * (b[None, :] == a[:, None]).sum())
+               for i, a in enumerate(groups) for b in groups[i + 1:])
+
+
+# Planned test of hypothesis 1: does annealing's penalty advantage over hill climbing grow with utilization?
+trend_p = {}
+for n in (20, 40, 60):
+    advantage = [(-joint[(joint["n_courses"] == n) & (joint["u_target"] == u)]["diff"]).to_numpy()
+                 for u in (0.4, 0.6, 0.8)]
+    if min(len(a) for a in advantage) < 10:
+        print(f"{n} courses: a cell has fewer than 10 jointly feasible instances; reported descriptively")
+        continue
+    rng = np.random.default_rng(188)
+    pooled_values, cuts = np.concatenate(advantage), np.cumsum([len(a) for a in advantage])[:-1]
+    permuted = np.array([jonckheere(np.split(rng.permutation(pooled_values), cuts)) for _ in range(10_000)])
+    trend_p[n] = float(((permuted >= jonckheere(advantage)).sum() + 1) / (len(permuted) + 1))
+    print(f"{n} courses: one-sided permutation p for a growing annealing advantage = {trend_p[n]:.4f}")
+
 # %% bootstrap
 rng = np.random.default_rng(188)
 repeats = 10_000
@@ -339,10 +361,8 @@ show_table(table, "compute", "Search effort and repair on the Windows run: mean 
            "seconds to the first feasible timetable among successful repairs.")
 
 greedy_time = test.groupby("n_courses")["greedy_time"].agg(["mean", "max"])
-table = pd.DataFrame({"Mean CPU s": greedy_time["mean"].map(lambda v: num(v, 3)),
-                      "Maximum CPU s": greedy_time["max"].map(lambda v: num(v, 3))})
-table.index = pd.Index([f"{n} courses" for n in greedy_time.index], name="Size")
-show_table(table, "greedy-time", "Greedy construction time on the macOS machine that generated the instances.")
+print("greedy construction CPU seconds on macOS by size:")
+print(greedy_time.round(3))
 
 fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.4), layout="constrained", width_ratios=[1.35, 1])
 budget = runs["budget"].iloc[0]
@@ -363,9 +383,8 @@ for part, color, label in zip("GUC", ["#56B4E9", "#E69F00", "#999999"],
     axes[1].bar(range(len(share)), share[part], bottom=bottom, color=color, label=label, width=0.6)
     bottom += share[part].to_numpy()
 axes[1].set_xticks(range(len(share)), ["Hill\nclimbing", "Simulated\nannealing", "Genetic\nalgorithm"])
-axes[1].set(ylabel="Share of preference penalty (%)", ylim=(0, 150))
-axes[1].set_yticks(range(0, 101, 25))
-axes[1].legend(loc="upper center", ncols=1)
+axes[1].set(ylabel="Share of preference penalty (%)", ylim=(0, 100))
+axes[1].legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncols=1, frameon=False)
 show_figure(fig, "search-performance", "Left: share of runs that had reached feasibility by each CPU time. "
             "Right: composition of the preference penalty among feasible runs.")
 
@@ -408,13 +427,16 @@ print("machine:", ext_meta["platform"], "| Python", ext_meta["python"], "| worke
 # Every saved timetable is rescored from scratch and must match the recorded scores.
 recorded = ext_runs.set_index(["instance", "method", "seed", "budget"])
 loaded = {i: Instance.load(f"data/instances/confirm/{i}.json") for i in ext_inst["instance"]}
+rescored = set()
 with gzip.open("results/extension_assignments.jsonl.gz", "rt") as f:
     for line in f:
         saved = json.loads(line)
+        key = (saved["instance"], saved["method"], saved["seed"], saved["budget"])
         score = evaluate(loaded[saved["instance"]], saved["room"], saved["period"])
-        row = recorded.loc[(saved["instance"], saved["method"], saved["seed"], saved["budget"])]
-        assert (score["H"], score["S"]) == (row["H"], row["S"])
-print(f"rescored {len(recorded)} saved timetables: all match")
+        assert key not in rescored and all(score[k] == recorded.loc[key, k] for k in ("H", "S", "G", "U", "C"))
+        rescored.add(key)
+assert rescored == set(recorded.index)
+print(f"rescored {len(rescored)} saved timetables: all match the recorded scores")
 
 greedy_ok = int((ext_inst["greedy_H"] == 0).sum())
 bad = int((ext_inst["greedy_H"] > 0).sum())
@@ -492,13 +514,13 @@ x = np.arange(len(EXT))
 for k, b in enumerate(BUDGETS):
     axes[1].bar(x + (k - 0.5) * 0.38, common_means[b][EXT], width=0.36, color=[STYLE[m][0] for m in EXT],
                 alpha=0.5 if k == 0 else 1.0)
-    for xi, value in zip(x, common_means[b][EXT]):
-        axes[1].text(xi + (k - 0.5) * 0.38, value + 0.01, f"{b:g} s", ha="center", va="bottom", fontsize=6.5)
 axes[1].set_xticks(x, ["HC", "SA", "GA", "SA, then HC"])
 axes[1].set(ylabel="$S/L$ after repair, common instances", ylim=(0, 0.8))
+axes[1].legend([plt.Rectangle((0, 0), 1, 1, color="#555555", alpha=a) for a in (0.5, 1.0)],
+               [f"{b:g} s ({common_counts[b]} instances)" for b in BUDGETS], loc="upper right")
 show_figure(fig, "extension", "Follow-up experiment. Left: share of runs that had reached feasibility by each CPU "
             "time in the five-second runs. Right: mean penalty per meeting on the infeasible-start instances that "
-            "every method repaired in every run, at each budget.")
+            "every method repaired in every run; the two budgets cover different sets of instances.")
 
 # %% timetable
 example_id = test.loc[(test["n_courses"] == 20) & (test["u_target"] == 0.4) & (test["greedy_H"] == 0),
@@ -530,7 +552,7 @@ show_figure(fig, "weekly-timetable",
             f"($G = {score['G']}$, $U = {score['U']}$, $C = {score['C']}$). Each entry is a course and its room.")
 
 # %% checks
-# Every number quoted in the text is recomputed here, so the prose cannot drift from the saved results.
+# The numerical claims in the text are recomputed here, so the prose cannot drift from the archived results.
 def same(value, quoted, digits):
     assert round(float(value), digits) == quoted, (value, quoted)
 
@@ -541,7 +563,7 @@ assert baseline == 63 and int((dev["greedy_H"] == 0).sum()) == 21 and len(dev) =
 sa_grid, ga_grid = grids["SA"].to_numpy(), grids["GA"].to_numpy()
 assert (sa_grid.min() - 63, sa_grid.max() - 63) == (1, 4) and int((sa_grid == 66).sum()) == 5
 assert sa_grid.max() == 67 and ga_grid.max() == 70 and (ga_grid[1:] == 63).all()
-assert tuning_rows[0]["Start returned unchanged"] == "56 of 63"
+assert tuning_rows[0]["Greedy penalty retained"] == "56 of 63"
 for a, b, quoted in [("GA", "HC", 5.7), ("GA", "SA", 2.2), ("SA", "HC", 3.5)]:
     same(100 * (by_instance[a] - by_instance[b]).mean(), quoted, 1)
 ok_start = stoch[stoch["greedy_H"] == 0]
@@ -573,11 +595,24 @@ assert int(((bad_start["first_feasible_time"] == 0)).sum()) == 3
 assert all(abs(64 * t - round(64 * t)) < 1e-9 for trace in runs["trace"] for t, _, _ in json.loads(trace))
 evaluations = stoch.groupby("method")["evals"].mean()
 assert 8000 <= evaluations.min() and evaluations.max() <= 9500
-same(test["greedy_time"].max(), 0.16, 2)
+same(test["greedy_time"].max(), 0.159, 3)
+assert [round(v, 3) for v in greedy_time["mean"]] == [0.013, 0.051, 0.130]
 overall = allr.groupby("method")["feasible"].mean()
-assert round(100 * (overall["HC"] - overall["Greedy"])) == 13 and round(100 * (overall["GA"] - overall["Greedy"])) == 18
-by_u = test.groupby("u_target")["greedy_H"].agg(lambda h: (h == 0).mean())
-assert (round(100 * by_u[0.4]), round(100 * by_u[0.8])) == (78, 47)
+same(100 * (overall["HC"] - overall["Greedy"]), 12.6, 1)
+same(100 * (overall["GA"] - overall["Greedy"]), 18.3, 1)
+by_u = test.groupby("u_target")["greedy_H"].agg(lambda h: int((h == 0).sum()))
+assert [int(by_u[u]) for u in (0.4, 0.6, 0.8)] == [35, 31, 21] and (round(100 * 35 / 45), round(100 * 21 / 45)) == (78, 47)
+quoted_intervals = {"GA minus SA feasibility (percentage points)": ("2.2", "−1.5 to 5.9"),
+                    "GA minus HC feasibility (percentage points)": ("5.7", "2.5 to 9.1"),
+                    "SA minus HC feasibility (percentage points)": ("3.5", "−0.2 to 7.2"),
+                    "SA minus GA penalty per meeting ($S/L$)": ("0.0205", "0.0106 to 0.0334")}
+for row in summary:
+    if row["Measure"] in quoted_intervals:
+        assert (row["Estimate"], row["95% interval"]) == quoted_intervals[row["Measure"]], row
+by_method_u = allr.pivot_table(index="method", columns="u_target", values="feasible", aggfunc="sum")
+assert (by_method_u.loc["SA"] - by_method_u.loc["HC"]).astype(int).tolist() == [4, 3, 7]
+assert (by_method_u.loc[METHODS].diff(axis=1).iloc[:, 1:] <= 0).all().all()
+assert list(trend_p) == [20] and round(trend_p[20], 4) == 0.9994
 assert pooled == {0.4: 63.0, 0.6: 102.0, 0.8: 140.5}
 big = test[test["n_courses"] == 60]
 assert (big["L"].min(), big["L"].max(), big["R"].min(), big["R"].max()) == (132, 147, 6, 12)
@@ -595,10 +630,16 @@ assert 48000 <= quick.groupby("method")["evals"].mean().min() and quick.groupby(
 easy_quick = quick[quick["greedy_H"] == 0].groupby("method")["SL"].mean()
 assert [round(easy_quick[m], 3) for m in ("SA-HC", "HC", "SA")] == [0.345, 0.346, 0.467]
 assert common_counts == {1.0: 19, 5.0: 34}
-by_u = ext_inst.groupby("u_target")["greedy_H"].agg(lambda h: round(100 * (h == 0).mean()))
-assert [int(by_u[u]) for u in (0.4, 0.6, 0.8)] == [64, 69, 60]
+by_u = ext_inst.groupby("u_target")["greedy_H"].agg(lambda h: int((h == 0).sum()))
+assert [int(by_u[u]) for u in (0.4, 0.6, 0.8)] == [29, 31, 27]
+hard_quick = quick[quick["greedy_H"] > 0]
+medians = pd.DataFrame({m: per_instance(hard_quick, m)["SL"].where(per_instance(hard_quick, m)["all_feasible"])
+                        for m in EXT}).dropna()
+assert (int((medians["SA-HC"] < medians["SA"]).sum()), int((medians["SA-HC"] < medians["GA"]).sum()),
+        int((medians["HC"] < medians["SA-HC"]).sum()), len(medians)) == (18, 17, 12, 19)
+assert not set(ext_inst["seed"]) & set(inst["seed"])
 dev_bad = int((dev["greedy_H"] > 0).sum())
 assert dev_bad == 6
 assert [round(common_means[1.0][m], 3) for m in ("SA-HC", "SA", "GA", "HC")] == [0.420, 0.667, 0.507, 0.390]
 assert [round(common_means[5.0][m], 3) for m in ("SA-HC", "HC", "GA", "SA")] == [0.339, 0.351, 0.449, 0.622]
-print("all numbers quoted in the text match the saved results")
+print("the numerical claims checked here match the archived results")

@@ -24,17 +24,24 @@ We tested ways to build a university course timetable when several classes need 
 
 ## Reproduce
 
+Rebuild the report from the archived results (a few seconds):
+
 ```bash
 pip install -r requirements.txt
 python -m unittest discover -s tests -v
-python scripts/run_experiments.py            # main experiment, about 10 minutes on 8 cores
-python scripts/run_extension.py              # follow-up experiment, about 45 minutes on 4 cores
-python scripts/build_report.py               # notebook, tables, figures, and PDF from the saved results
+python scripts/build_report.py               # notebook, tables, figures, and PDF
 ```
 
-`build_report.py` needs [pandoc](https://pandoc.org) and [Tectonic](https://tectonic-typesetting.github.io). The report text lives in `report/FinalProject_Chen_Wang_Merino.tex`; the script copies it into the notebook's Markdown cells, runs the notebook, which writes `report/tables/` and `report/figures/`, and typesets `output/pdf/FinalProject_Chen_Wang_Merino.pdf`. Edit the text in the LaTeX file and the analysis in `report/analysis_cells.py`, not in the notebook.
+`build_report.py` needs [pandoc](https://pandoc.org) and [Tectonic](https://tectonic-typesetting.github.io). The report text lives in `report/FinalProject_Chen_Wang_Merino.tex`. The script copies it into the notebook's Markdown cells, runs the notebook, which writes `report/tables/` and `report/figures/` and checks the numerical claims in the text against the archived results, and typesets `output/pdf/FinalProject_Chen_Wang_Merino.pdf`. Edit the text in the LaTeX file and the analysis in `report/analysis_cells.py`, not in the notebook.
 
-The search clock starts after greedy construction. Each solver counts candidates scored within one second of process CPU time, including annealing calibration moves and genetic repair trials. A faster machine can evaluate more candidates in that second, so a rerun can select different parameters and produce different schedules. Rerunning either experiment script overwrites the saved results in `results/`. The saved main experiment ran on Windows (about 8,000 to 9,500 evaluations per search); the follow-up ran on macOS.
+Run a new timing experiment (in a separate copy of the repository):
+
+```bash
+python scripts/run_experiments.py            # main experiment, about 10 minutes on 8 cores
+python scripts/run_extension.py              # follow-up experiment, about 45 minutes on 4 cores
+```
+
+These commands overwrite the instances, greedy starts, selected settings, and results in place. The search clock starts after greedy construction, and each solver counts candidates scored within its budget of process CPU time, including annealing calibration moves and genetic repair trials. A faster machine evaluates more candidates in that time, so a rerun can select different parameters and will not reproduce the archived numbers; the checks in the report notebook are written for the archived results and will fail on new ones. The archived main experiment ran on Windows (about 8,000 to 9,500 evaluations per search); the follow-up ran on macOS (about 49,000 per second).
 
 ## AI acknowledgement
 

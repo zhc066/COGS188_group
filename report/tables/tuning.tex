@@ -1,8 +1,8 @@
 \begin{table}[H]\centering\small
-\caption{The selected settings on the development instances. Repaired runs start from an infeasible greedy timetable; the last column counts feasible-start runs that returned the greedy penalty.}\label{tab:tuning}
+\caption{The selected settings on the development instances: feasible runs, the best count among the other settings, repairs of the 18 infeasible-start runs, and feasible-start runs that returned the greedy start's penalty.}\label{tab:tuning}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Method & Feasible runs & Next-best setting & Repaired runs & Start returned unchanged\\ \midrule
+Method & Feasible runs & Runner-up feasible runs & Repaired runs & Greedy penalty retained\\ \midrule
 Simulated annealing & 67 of 81 & 66 of 81 & 4 of 18 & 56 of 63\\
 Genetic algorithm & 70 of 81 & 64 of 81 & 7 of 18 & 45 of 63\\
 \bottomrule\end{tabular}\end{table}

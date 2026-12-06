@@ -53,15 +53,17 @@ class ExtensionResultsTests(unittest.TestCase):
 
     def test_saved_timetables_match_recorded_scores(self):
         recorded = self.runs.set_index(["instance", "method", "seed", "budget"])
-        seen = 0
+        seen = set()
         with gzip.open(RESULTS / "extension_assignments.jsonl.gz", "rt") as f:
             for line in f:
                 saved = json.loads(line)
+                key = (saved["instance"], saved["method"], saved["seed"], saved["budget"])
+                self.assertNotIn(key, seen)
+                seen.add(key)
                 score = evaluate(self.loaded[saved["instance"]], saved["room"], saved["period"])
-                row = recorded.loc[(saved["instance"], saved["method"], saved["seed"], saved["budget"])]
-                self.assertEqual((score["H"], score["S"]), (row.H, row.S))
-                seen += 1
-        self.assertEqual(seen, len(recorded))
+                for part in ("H", "S", "G", "U", "C"):
+                    self.assertEqual(score[part], recorded.loc[key, part])
+        self.assertEqual(seen, set(recorded.index))
 
     def test_two_stage_never_ends_worse_than_its_start(self):
         two_stage = self.runs[self.runs.method == "SA-HC"]

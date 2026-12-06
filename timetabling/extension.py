@@ -1,7 +1,7 @@
 """Follow-up experiment: the two-stage search (anneal until feasible, then hill climb) and a longer budget.
 
-Run after the main held-out analysis, so it uses instances that no earlier step has seen. Settings are
-the ones frozen in results/selected_params.json; the two-stage search reuses the annealing setting.
+Run after the main held-out analysis, on instances disjoint from the development and test sets. Settings
+are the ones frozen in results/selected_params.json; the two-stage search reuses the annealing setting.
 
 Analysis plan, fixed before the runs:
 - Primary: run-level feasibility of SA-HC minus HC at the one-second budget, with a 95% bootstrap

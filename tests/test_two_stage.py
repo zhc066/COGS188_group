@@ -68,6 +68,8 @@ class TwoStageTests(unittest.TestCase):
         with patch.object(sa.time, "process_time", TickingClock(2e-5)), patch.object(sa, "_propose", spy):
             result = sa.run_sa_hc(inst, room, period, 1.0, 0, accept_rate=0.8, final_ratio=0.1)
         first = next(i for i, (h, _) in enumerate(states) if h == 0)
+        before = [e for _, e in states[:first + 1]]
+        self.assertTrue(any(b > a for a, b in zip(before, before[1:])), "no worsening move kept while infeasible")
         after = [e for _, e in states[first:]]
         self.assertTrue(all(h == 0 for h, _ in states[first:]))
         self.assertTrue(all(b <= a for a, b in zip(after, after[1:])))
