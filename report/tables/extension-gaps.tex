@@ -1,11 +1,11 @@
 \begin{table}[!htbp]\centering\small
-\caption{Feasibility-rate differences on the follow-up instances, in percentage points, at one and five seconds. The intervals are 95\% instance-level bootstrap intervals for the one-second differences, and the instance counts are those where the first or the second method had more feasible one-second runs. Only the first row was the planned primary comparison; the other rows are secondary and unadjusted, and the five-second differences are descriptive.}\label{tab:extension-gaps}
+\caption{Differences in follow-up feasibility rates in percentage points. The first three comparisons at one second were planned (one primary and two secondary). The last two were post hoc. The unadjusted 95\% bootstrap intervals resample paired instances within size and utilization strata. Counts show how many of the 135 instances favored the first or second method in number of feasible one-second runs. Five-second differences are descriptive.}\label{tab:extension-gaps}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Comparison (first − second) & 1 s & 95\% interval & Instances & 5 s\\ \midrule
 Two-stage − hill climbing (primary) & 4.7 & 1.5 to 8.1 & 17 / 7 & 5.9\\
-Two-stage − annealing & 0.2 & −0.5 to 1.0 & 2 / 1 & 0.0\\
-Two-stage − genetic algorithm & 0.5 & −1.7 to 3.0 & 8 / 7 & 1.0\\
-Annealing − hill climbing & 4.4 & 1.5 to 7.7 & 17 / 7 & 5.9\\
-Genetic algorithm − hill climbing & 4.2 & 1.2 to 7.2 & 17 / 3 & 4.9\\
+Two-stage − annealing (secondary) & 0.2 & −0.5 to 1.0 & 2 / 1 & 0.0\\
+Two-stage − genetic algorithm (secondary) & 0.5 & −1.7 to 3.0 & 8 / 7 & 1.0\\
+Annealing − hill climbing (post hoc) & 4.4 & 1.5 to 7.7 & 17 / 7 & 5.9\\
+Genetic algorithm − hill climbing (post hoc) & 4.2 & 1.2 to 7.2 & 17 / 3 & 4.9\\
 \bottomrule\end{tabular}\end{table}

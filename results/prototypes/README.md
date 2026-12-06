@@ -2,7 +2,9 @@
 
 These are the exploratory runs that led to the two-stage search. They are kept so the path to the
 follow-up experiment is visible. They are not part of the reported method comparisons. The report cites their
-repair counts only to show how much the results move with machine speed.
+repair counts to illustrate variation across machines and sessions and to
+describe an exploratory comparison of conflict repair followed by hill
+climbing with hill climbing alone.
 
 Both ran on the 135 held-out test instances, one CPU second per run, three seeds, on the macOS machine
 used for the follow-up, with all methods rerun in the same session.

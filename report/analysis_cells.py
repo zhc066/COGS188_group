@@ -558,15 +558,14 @@ show_table(table, "extension-feasibility", f"Follow-up experiment on {len(ext_in
            "runs each), and mean objective evaluations per run at each search budget. Greedy is not a search, so "
            "its other cells are empty.")
 
-# Feasibility differences. The plan fixed one primary comparison (two-stage minus hill climbing at one
-# second); the other rows are secondary and unadjusted, and five-second differences are descriptive.
+# The plan specified the three two-stage contrasts at one second and descriptive repeats at five seconds.
 rng = np.random.default_rng(188)
 ext_by_inst = {b: ext[ext["budget"] == b].pivot_table(index=["n_courses", "u_target", "instance"], columns="method",
                                                       values="feasible", aggfunc="mean")[EXT] for b in BUDGETS}
 quick_by_inst, slow_by_inst = ext_by_inst[BUDGETS[0]], ext_by_inst[BUDGETS[-1]]
 boot = stratified_bootstrap(quick_by_inst, rng)
-GAPS = [("SA-HC", "HC", " (primary)"), ("SA-HC", "SA", ""), ("SA-HC", "GA", ""), ("SA", "HC", ""),
-        ("GA", "HC", "")]
+GAPS = [("SA-HC", "HC", "primary"), ("SA-HC", "SA", "secondary"), ("SA-HC", "GA", "secondary"),
+        ("SA", "HC", "post hoc"), ("GA", "HC", "post hoc")]
 SHORT = {"HC": "hill climbing", "SA": "annealing", "GA": "genetic algorithm", "SA-HC": "two-stage"}
 gaps, gap_rows = {}, {}
 for first, second, note in GAPS:
@@ -576,29 +575,37 @@ for first, second, note in GAPS:
                            "first_more": int((quick_by_inst[first] > quick_by_inst[second]).sum()),
                            "second_more": int((quick_by_inst[first] < quick_by_inst[second]).sum())}
     g = gaps[first, second]
-    gap_rows[f"{SHORT[first].capitalize()} − {SHORT[second]}{note}"] = {
+    gap_rows[f"{SHORT[first].capitalize()} − {SHORT[second]} ({note})"] = {
         "1 s": num(g["quick"], 1), "95% interval": f"{num(g['low'], 1)} to {num(g['high'], 1)}",
         "Instances": f"{g['first_more']} / {g['second_more']}", "5 s": num(g["slow"], 1)}
 table = pd.DataFrame(gap_rows).T
 table.index.name = "Comparison (first − second)"
-show_table(table, "extension-gaps", "Feasibility-rate differences on the follow-up instances, in percentage points, "
-           "at one and five seconds. The intervals are 95% instance-level bootstrap intervals for the one-second "
-           "differences, and the instance counts are those where the first or the second method had more feasible "
-           "one-second runs. Only the first row was the planned primary comparison; the other rows are secondary "
-           "and unadjusted, and the five-second differences are descriptive.")
+show_table(table, "extension-gaps", "Differences in follow-up feasibility rates in percentage points. The first "
+           "three comparisons at one second were planned (one primary and two secondary). The last two were "
+           "post hoc. The unadjusted 95% bootstrap intervals resample paired instances within size and utilization "
+           f"strata. Counts show how many of the {len(ext_inst)} instances favored the first or second method "
+           "in number of feasible one-second runs. Five-second differences are descriptive.")
 primary_sign = binomtest(gaps["SA-HC", "HC"]["first_more"],
                          gaps["SA-HC", "HC"]["first_more"] + gaps["SA-HC", "HC"]["second_more"]).pvalue
-print(f"primary comparison, exact sign test on the instances that differ: p = {primary_sign:.3f}")
+print("Post hoc, unadjusted two-sided exact sign test for the planned primary contrast at 1 s "
+      f"(two-stage vs hill climbing, excluding tied instances) gives p = {primary_sign:.4f}")
 
 # Penalties. On a feasible greedy start the two-stage search is hill climbing by construction, so the
 # planned comparison is on instances whose greedy start was infeasible and that every method repaired.
+def feasible_medians(frame, methods):
+    """Per-instance median S/L for each method, missing if any seed was infeasible."""
+    columns = {}
+    for m in methods:
+        d = per_instance(frame, m)
+        columns[m] = d["SL"].where(d["all_feasible"])
+    return pd.DataFrame(columns)
+
+
 rows, common_means, common_counts, ext_hard = {}, {}, {}, {}
 for b in BUDGETS:
     at_budget = ext[(ext["budget"] == b) & (ext["method"] != "Greedy")]
     easy, ext_hard[b] = at_budget[at_budget["greedy_H"] == 0], at_budget[at_budget["greedy_H"] > 0]
-    medians = pd.DataFrame({m: per_instance(ext_hard[b], m)["SL"].where(per_instance(ext_hard[b], m)["all_feasible"])
-                            for m in EXT})
-    common = medians.dropna()
+    common = feasible_medians(ext_hard[b], EXT).dropna()
     common_means[b], common_counts[b] = common.mean(), len(common)
     for m in EXT:
         rows.setdefault(NAMES[m], {}).update({
@@ -607,11 +614,12 @@ for b in BUDGETS:
 table = pd.DataFrame(rows).T
 table.columns = pd.MultiIndex.from_tuples(table.columns)
 table.index.name = "Method"
-show_table(table, "extension-penalty", "Mean penalty per meeting ($S/L$) on the follow-up instances: runs on the "
-           f"{greedy_ok} instances whose greedy start was feasible, where the two-stage search is hill climbing "
-           "by construction, and per-instance medians on the infeasible-start instances that all four methods "
-           f"repaired in every run ({common_counts[BUDGETS[0]]} instances at {BUDGETS[0]:g} s, "
-           f"{common_counts[BUDGETS[-1]]} at {BUDGETS[-1]:g} s).")
+show_table(table, "extension-penalty", f"On the {greedy_ok} feasible greedy starts, the two-stage search begins "
+           "with hill climbing and the table reports mean penalty per meeting ($S/L$) across runs. The planned "
+           "secondary analysis averages per-instance medians across initially infeasible follow-up instances "
+           f"that all four methods repaired with all three seeds ({common_counts[BUDGETS[0]]} of {bad} at "
+           f"{BUDGETS[0]:g} s and {common_counts[BUDGETS[-1]]} of {bad} in the descriptive repeat at "
+           f"{BUDGETS[-1]:g} s).")
 
 
 def penalty_pair(frame, first, second):
@@ -619,8 +627,9 @@ def penalty_pair(frame, first, second):
     x, y = per_instance(frame, first), per_instance(frame, second)
     both = x["all_feasible"] & y["all_feasible"]
     diff = (x.loc[both, "S"] - y.loc[both, "S"]) / x.loc[both, "L"]
-    return {"instances": int(both.sum()), "first_lower": int((diff < 0).sum()), "second_lower": int((diff > 0).sum()),
-            "first_mean": x.loc[both, "SL"].mean(), "second_mean": y.loc[both, "SL"].mean(),
+    return {"instances": int(both.sum()), "first_lower": int((diff < 0).sum()), "ties": int((diff == 0).sum()),
+            "second_lower": int((diff > 0).sum()), "first_mean": x.loc[both, "SL"].mean(),
+            "second_mean": y.loc[both, "SL"].mean(), "mean_diff": diff.mean(),
             "wilcoxon": wilcoxon(diff, zero_method="pratt").pvalue}
 
 
@@ -637,11 +646,10 @@ for other in ("HC", "SA", "GA"):
             "Other $S/L$": num(g["second_mean"]), "Wilcoxon $p$": pvalue(g["wilcoxon"])}
 table = pd.DataFrame(pair_rows).T
 table.index.name = "Other method, budget"
-show_table(table, "extension-pairs", "Post hoc pairwise penalty comparisons of the two-stage search with each other "
-           f"method on the {bad} follow-up instances with an infeasible greedy start: instances both methods "
-           "repaired in every run, instances where the two-stage search had the lower or the higher median penalty, "
-           "the mean per-instance median $S/L$ of each, and the two-sided Wilcoxon signed-rank $p$-value, "
-           "unadjusted.")
+show_table(table, "extension-pairs", f"Post hoc comparisons among the {bad} initially infeasible follow-up "
+           "instances. Each row includes the instances that both methods repaired with all three seeds. Counts "
+           "compare the per-instance medians of $S/L$, and the penalty columns average those medians. Two-sided "
+           "Wilcoxon signed-rank $p$-values are unadjusted.")
 print("greedy-feasible follow-up instances by target utilization:",
       ext_inst.groupby("u_target")["greedy_H"].agg(lambda h: int((h == 0).sum())).to_dict(), "of 45 each")
 
@@ -691,58 +699,110 @@ assert rescored == set(recorded.index) and len(rescored) == 3 * 3 * len(ext_inst
 print(f"rescored {len(rescored)} saved timetables: all match the recorded scores")
 print("settings:", {m: d["params"].iloc[0] for m, d in sens_runs.groupby("method")})
 
-SENS = {"SA": "SA, selected", "SA-repeat": "SA, selected (repeat)", "SA-cool": "SA, cooler",
-        "SA-HC": "Two-stage, selected", "SA-HC-cool": "Two-stage, cooler"}
+SENS = {"SA": "Warm SA", "SA-HC": "Warm two-stage", "SA-repeat": "Warm SA repeat", "SA-cool": "Cool SA",
+        "SA-HC-cool": "Cool two-stage"}
 sens = load_runs(ext_inst, pd.concat([ext_runs[ext_runs["method"].isin(["HC", "SA", "SA-HC"])], sens_runs],
                                      ignore_index=True))
 sens = sens[sens["method"] != "Greedy"]
-rows, sens_hard, sens_start_ok, sens_common, sens_feasible, sens_gaps = {}, {}, {}, {}, {}, {}
+expected = pd.MultiIndex.from_product([BUDGETS, ["HC", *SENS], ext_inst["instance"], [0, 1, 2]])
+observed = sens.set_index(["budget", "method", "instance", "seed"]).index
+assert observed.is_unique and observed.sort_values().equals(expected.sort_values())
+assert sens["L"].eq(sens["instance"].map(ext_inst.set_index("instance")["L"])).all()
+session = {m: "original" if m in EXT else "later" for m in ["HC", *SENS]}
+
+
+def comparison_label(first, second):
+    batch = f"{session[first]} session" if session[first] == session[second] else "cross-session"
+    return f"{first} minus {second} ({batch})"
+
+
+rows, sens_hard, sens_start_ok, sens_medians, sens_common = {}, {}, {}, {}, {}
+sens_feasible, sens_repaired, sens_gaps = {}, {}, {}
+print("Post hoc feasibility contrasts with unadjusted 95% bootstrap intervals from 10,000 paired resamples "
+      "of instances within size and utilization strata")
 for b in BUDGETS:
     at_budget = sens[sens["budget"] == b]
     sens_start_ok[b], sens_hard[b] = at_budget[at_budget["greedy_H"] == 0], at_budget[at_budget["greedy_H"] > 0]
-    medians = pd.DataFrame({m: per_instance(sens_hard[b], m)["SL"].where(per_instance(sens_hard[b], m)["all_feasible"])
-                            for m in SENS})
-    sens_common[b] = medians.dropna()
+    sens_medians[b] = feasible_medians(sens_hard[b], SENS)
+    sens_common[b] = sens_medians[b].dropna()
+    sens_repaired[b] = sens_hard[b].groupby("method")["feasible"].sum()
     for m in ["HC"] + list(SENS):
         d = at_budget[at_budget["method"] == m]
         sens_feasible[m, b] = int(d["feasible"].sum())
-        rows.setdefault(SENS.get(m, NAMES["HC"]), {}).update({
+        label = f"{SENS.get(m, NAMES['HC'])} ({session[m]})"
+        rows.setdefault(label, {}).update({
             (f"{b:g} s", "Feasible"): f"{sens_feasible[m, b]}",
             (f"{b:g} s", "Start"): num(sens_start_ok[b][sens_start_ok[b]["method"] == m]["SL"].mean()),
             (f"{b:g} s", "Repaired"): num(sens_common[b][m].mean()) if m in SENS else "—"})
     by_inst = at_budget.pivot_table(index=["n_courses", "u_target", "instance"], columns="method", values="feasible",
                                     aggfunc="mean")
     boot = stratified_bootstrap(by_inst, np.random.default_rng(188))
-    for first, second in (("SA", "SA-cool"), ("SA-HC", "SA-cool"), ("SA-cool", "HC")):
+    for first, second in (("SA-repeat", "SA-cool"), ("SA-HC", "SA-cool"), ("SA-cool", "HC")):
         low, high = np.percentile(100 * (boot[first] - boot[second]), [2.5, 97.5])
         sens_gaps[first, second, b] = (100 * (by_inst[first] - by_inst[second]).mean(), low, high)
-        print(f"{b:g} s feasibility, {first} minus {second}: {sens_gaps[first, second, b][0]:.1f} points "
-              f"(95% interval {low:.1f} to {high:.1f})")
+        print(f"{b:g} s, {comparison_label(first, second)}, "
+              f"{sens_feasible[first, b]} vs {sens_feasible[second, b]} feasible of {3 * len(ext_inst)} runs each "
+              f"({sens_repaired[b][first]} vs {sens_repaired[b][second]} repairs of {3 * bad} runs each), "
+              f"overall gap {sens_gaps[first, second, b][0]:+.4f} percentage points "
+              f"(95% interval {low:.4f} to {high:.4f})")
 table = pd.DataFrame(rows).T
 table.columns = pd.MultiIndex.from_tuples(table.columns)
-table.index.name = "Method and setting"
-show_table(table, "sensitivity", "Post hoc sensitivity check on the follow-up instances: the selected annealing "
-           "setting (target acceptance 0.8, temperature ratio 0.1) and a cooler one (0.2 and 0.01), for simulated "
-           f"annealing (SA) and for the two-stage search. Feasible: feasible runs of {3 * len(ext_inst)}. Start: mean "
-           "$S/L$ of runs from a feasible greedy start. Repaired: mean per-instance median $S/L$ on the "
-           "infeasible-start instances that all five annealing-based rows repaired in every run "
-           f"({len(sens_common[BUDGETS[0]])} instances at {BUDGETS[0]:g} s, {len(sens_common[BUDGETS[-1]])} at "
-           f"{BUDGETS[-1]:g} s). The repeat row reran the selected setting in the session of the cooler runs. "
-           "Hill climbing has no setting and is shown for reference.")
+table.index.name = "Method (session)"
+show_table(table, "sensitivity", "Post hoc comparison of the selected warm setting (target acceptance 0.8, "
+           "temperature ratio 0.1) and the cool setting (0.2 and 0.01). The warm simulated annealing (SA) repeat "
+           f"and cool SA share the later session. Feasible counts runs out of {3 * len(ext_inst)} per method "
+           f"and budget. Start averages $S/L$ over {3 * greedy_ok} runs from {greedy_ok} feasible starts. "
+           "Repaired averages per-instance medians of $S/L$ where all five annealing variants, including the "
+           f"repeat, repaired all three seeds ({len(sens_common[BUDGETS[0]])} of {bad} initially infeasible "
+           f"instances at {BUDGETS[0]:g} s and {len(sens_common[BUDGETS[-1]])} of {bad} at {BUDGETS[-1]:g} s).")
+
+# Use one intersection for both switching contrasts. The warm repeat is only a temperature control.
+switch_methods = ["SA", "SA-HC", "SA-cool", "SA-HC-cool"]
+switch_medians = sens_medians[5.0][switch_methods]
+switch_ids = switch_medians.dropna().index
+switch_frame = sens_hard[5.0][sens_hard[5.0]["instance"].isin(switch_ids)]
+draws = np.random.default_rng(188).integers(len(switch_ids), size=(10_000, len(switch_ids)))
+switch_stats, rows = {}, {}
+for setting, plain, switched in [("Warm", "SA", "SA-HC"), ("Cool", "SA-cool", "SA-HC-cool")]:
+    switch_stats[setting] = g = penalty_pair(switch_frame, switched, plain)
+    differences = (switch_medians.loc[switch_ids, switched] - switch_medians.loc[switch_ids, plain]).to_numpy()
+    estimate = interval(setting, g["mean_diff"], differences[draws].mean(axis=1), 4)
+    g["interval"] = estimate["95% interval"]
+    rows[f"{setting} ({session[plain]})"] = {
+        "Continued": num(g["second_mean"], 4),
+        "Switched": num(g["first_mean"], 4),
+        "Difference": estimate["Estimate"],
+        "95% interval": g["interval"],
+        "Lower / tied / higher": f"{g['first_lower']} / {g['ties']} / {g['second_lower']}"}
+table = pd.DataFrame(rows).T
+table.index.name = "Setting (session)"
+show_table(table, "switching", "Post hoc five-second penalties for continued annealing and switching to hill "
+           f"climbing. Both rows use the same {len(switch_ids)} of {bad} initially infeasible instances "
+           "repaired in all three runs by all four variants shown. Each penalty is the mean of the instance "
+           "medians of $S/L$. Differences (switched minus continued) use unrounded medians. Unadjusted 95% "
+           f"percentile intervals resample the {len(switch_ids)} instances together 10,000 times, keeping "
+           "the four variants paired. Counts show how often the switched median was lower, tied, or higher.")
+
 sens_pairs = {}
-for first, second in (("SA-cool", "SA-HC"), ("SA-cool", "SA"), ("SA-cool", "HC"), ("SA-HC-cool", "SA-cool"),
-                      ("SA-repeat", "SA")):
-    for b in BUDGETS:
-        sens_pairs[first, second, b] = g = penalty_pair(sens_hard[b], first, second)
-        print(f"{b:g} s, {first} against {second}: {g['instances']} infeasible-start instances both repaired in "
-              f"every run; {first} lower on {g['first_lower']}, higher on {g['second_lower']}; mean median S/L "
-              f"{g['first_mean']:.3f} against {g['second_mean']:.3f}; Wilcoxon p = {g['wilcoxon']:.2g}")
+print("Post hoc paired penalties where both methods were feasible with all three seeds. Means and counts "
+      "compare per-instance medians of S/L. Two-sided Wilcoxon p-values are unadjusted.")
 for b in BUDGETS:
-    sens_pairs["SA-cool", "HC", b, "start ok"] = g = penalty_pair(sens_start_ok[b], "SA-cool", "HC")
-    print(f"{b:g} s, feasible greedy starts: SA-cool has the lower median penalty on {g['first_lower']} of "
-          f"{g['instances']} instances, hill climbing on {g['second_lower']}")
+    groups = {"infeasible starts": sens_hard[b], "feasible starts": sens_start_ok[b], "all starts": sens[sens["budget"] == b]}
+    comparisons = [("SA-repeat", "SA-cool", "infeasible starts"), ("SA-cool", "SA-HC", "infeasible starts"),
+                   ("SA-cool", "HC", "infeasible starts"), ("SA-HC-cool", "SA-cool", "infeasible starts"),
+                   ("SA-repeat", "SA", "infeasible starts"), ("SA-cool", "HC", "feasible starts")]
+    if b == 1.0:
+        comparisons += [("SA-cool", "SA-HC", "feasible starts"), ("SA-cool", "SA-HC", "all starts")]
+    for first, second, group in comparisons:
+        frame = groups[group]
+        sens_pairs[first, second, b, group] = g = penalty_pair(frame, first, second)
+        print(f"{b:g} s, {comparison_label(first, second)}, {g['instances']} of {frame['instance'].nunique()} "
+              f"{group}, means {g['first_mean']:.4f} vs {g['second_mean']:.4f}, difference {g['mean_diff']:+.4f}, "
+              f"{first} lower/tied/higher {g['first_lower']}/{g['ties']}/{g['second_lower']}, p = {g['wilcoxon']:.4g}")
 sens_evals = sens.groupby(["budget", "method"])["evals"].mean()
-print("mean evaluations per one-second run:", sens_evals[BUDGETS[0]].round(-2).astype(int).to_dict())
+for batch in ("original", "later"):
+    methods = [m for m in session if session[m] == batch]
+    print(f"Mean evaluations per one-second run ({batch} session)", sens_evals[BUDGETS[0]][methods].round(-2).astype(int).to_dict())
 improved_by_setting = (frames["SA"][frames["SA"]["feasible_start"]].assign(better=lambda d: ~d["unchanged"])
                        .groupby(["accept_rate", "final_ratio"])["better"].sum())
 print("development feasible-start runs (of 63) that improved the greedy penalty, by annealing setting:")
@@ -919,11 +979,13 @@ assert quick.groupby("method")["feasible"].sum().to_dict() == {"GA": 385, "HC": 
 repairs = {b: d[d["greedy_H"] > 0].groupby("method")["feasible"].sum().to_dict() for b, d in zip(BUDGETS, (quick, slow))}
 assert repairs[1.0] == {"GA": 124, "HC": 107, "SA": 125, "SA-HC": 126}
 assert repairs[5.0] == {"GA": 140, "HC": 120, "SA": 144, "SA-HC": 144}
-quoted_gaps = {("SA-HC", "HC"): (4.7, 1.5, 8.1, 17, 7), ("SA", "HC"): (4.4, 1.5, 7.7, 17, 7),
+quoted_gaps = {("SA-HC", "HC"): (4.7, 1.5, 8.1, 17, 7), ("SA-HC", "SA"): (0.2, -0.5, 1.0, 2, 1),
+               ("SA-HC", "GA"): (0.5, -1.7, 3.0, 8, 7), ("SA", "HC"): (4.4, 1.5, 7.7, 17, 7),
                ("GA", "HC"): (4.2, 1.2, 7.2, 17, 3)}
 for pair, quoted in quoted_gaps.items():
     g = gaps[pair]
     assert (round(g["quick"], 1), round(g["low"], 1), round(g["high"], 1), g["first_more"], g["second_more"]) == quoted
+same(primary_sign, 0.0639, 4)
 outcomes = quick.pivot_table(index=["instance", "seed"], columns="method", values="feasible", aggfunc="first")
 assert int((outcomes["SA"] != outcomes["SA-HC"]).sum()) == 3
 quick_by_u = quick.pivot_table(index="method", columns="u_target", values="feasible", aggfunc="sum").astype(int)
@@ -966,20 +1028,52 @@ assert [round(by_method.loc[m, "idle_mean"], 2) for m in ("HC", "SA-HC")] == [0.
 # sensitivity check with the cooler annealing setting
 assert improved_by_setting.idxmax() == (0.2, 0.01) and improved_by_setting.max() == 45 and len(improved_by_setting) == 9
 assert [sens_feasible[m, 1.0] for m in ("HC", "SA", "SA-repeat", "SA-cool", "SA-HC", "SA-HC-cool")] == [368, 386, 388, 371, 387, 373]
-assert [sens_feasible[m, 5.0] for m in ("SA", "SA-cool", "SA-HC-cool")] == [405, 395, 397]
+assert [sens_feasible[m, 5.0] for m in ("HC", "SA", "SA-repeat", "SA-cool", "SA-HC", "SA-HC-cool")] == [381, 405, 404, 395, 405, 397]
 assert all(0.06 < 1 - sens_evals[b, "SA-repeat"] / sens_evals[b, "SA"] < 0.07 for b in BUDGETS)
-quoted_sens_gaps = {("SA", "SA-cool", 1.0): (3.7, 1.0, 6.7), ("SA-HC", "SA-cool", 1.0): (4.0, 1.0, 7.2),
-                    ("SA-HC", "SA-cool", 5.0): (2.5, 0.7, 4.7)}
-assert all(tuple(round(v, 1) for v in sens_gaps[k]) == quoted for k, quoted in quoted_sens_gaps.items())
-start_means = {(m, b): round(sens_start_ok[b][sens_start_ok[b]["method"] == m]["SL"].mean(), 3)
-               for m in ("SA", "SA-cool") for b in BUDGETS}
-assert start_means == {("SA", 1.0): 0.467, ("SA", 5.0): 0.451, ("SA-cool", 1.0): 0.363, ("SA-cool", 5.0): 0.257}
-on_starts = {b: sens_pairs["SA-cool", "HC", b, "start ok"] for b in BUDGETS}
+assert [len(sens_common[b]) for b in BUDGETS] == [24, 38]
+
+
+def check_penalty_pair(g, instances, first, second, diff, counts):
+    assert g["instances"] == instances
+    same(g["first_mean"], first, 4)
+    same(g["second_mean"], second, 4)
+    same(g["mean_diff"], diff, 4)
+    assert (g["first_lower"], g["ties"], g["second_lower"]) == counts
+
+
+# Switching within each session on the same four-method subset at five seconds.
+assert (len(switch_ids), bad, 3 * bad) == (39, 48, 144)
+assert switch_medians.count().to_dict() == {"SA": 48, "SA-HC": 48, "SA-cool": 41, "SA-HC-cool": 42}
+assert sens_repaired[5.0][switch_methods].to_dict() == {"SA": 144, "SA-HC": 144, "SA-cool": 134, "SA-HC-cool": 136}
+check_penalty_pair(switch_stats["Warm"], 39, 0.3327, 0.6229, -0.2903, (38, 0, 1))
+check_penalty_pair(switch_stats["Cool"], 39, 0.3195, 0.3101, 0.0093, (10, 5, 24))
+assert switch_stats["Warm"]["interval"] == "−0.3408 to −0.2374"
+assert switch_stats["Cool"]["interval"] == "−0.0011 to 0.0191"
+
+# Temperature contrasts for plain SA within the later session.
+for b, repairs_by_setting, gap in [(1.0, (127, 110), (4.1975, 1.4815, 7.1605)),
+                                   (5.0, (143, 134), (2.2222, 0.4938, 4.4444))]:
+    assert tuple(sens_repaired[b][["SA-repeat", "SA-cool"]]) == repairs_by_setting
+    assert tuple(round(v, 4) for v in sens_gaps["SA-repeat", "SA-cool", b]) == gap
+start_means = {(m, b): round(sens_start_ok[b][sens_start_ok[b]["method"] == m]["SL"].mean(), 4)
+               for m in ("SA-repeat", "SA-cool") for b in BUDGETS}
+assert start_means == {("SA-repeat", 1.0): 0.4671, ("SA-repeat", 5.0): 0.4502, ("SA-cool", 1.0): 0.3629, ("SA-cool", 5.0): 0.2575}
+temp_pairs = {b: sens_pairs["SA-repeat", "SA-cool", b, "infeasible starts"] for b in BUDGETS}
+check_penalty_pair(temp_pairs[1.0], 28, 0.6779, 0.3992, 0.2787, (0, 0, 28))
+check_penalty_pair(temp_pairs[5.0], 40, 0.6340, 0.3142, 0.3198, (0, 0, 40))
+
+# Cross-session comparisons with the original warm two-stage search and hill climbing.
+for b, gap in [(1.0, (3.9506, 0.9877, 7.1605)), (5.0, (2.4691, 0.7407, 4.6914))]:
+    assert tuple(round(v, 4) for v in sens_gaps["SA-HC", "SA-cool", b]) == gap
+on_starts = {b: sens_pairs["SA-cool", "HC", b, "feasible starts"] for b in BUDGETS}
 assert (on_starts[1.0]["instances"], on_starts[1.0]["second_lower"]) == (87, 57)
 assert (on_starts[5.0]["first_lower"], on_starts[5.0]["second_lower"]) == (51, 25)
-versus_two_stage = {b: sens_pairs["SA-cool", "SA-HC", b] for b in BUDGETS}
-assert [(g["instances"], g["first_lower"]) for g in versus_two_stage.values()] == [(27, 17), (41, 26)]
-assert [round(g[k], 3) for g in versus_two_stage.values() for k in ("first_mean", "second_mean")] == [0.389, 0.433, 0.314, 0.337]
+versus_two_stage = {group: sens_pairs["SA-cool", "SA-HC", 1.0, group]
+                    for group in ("infeasible starts", "feasible starts", "all starts")}
+check_penalty_pair(versus_two_stage["infeasible starts"], 27, 0.3888, 0.4331, -0.0443, (17, 4, 6))
+check_penalty_pair(versus_two_stage["feasible starts"], 87, 0.3631, 0.3460, 0.0171, (16, 14, 57))
+check_penalty_pair(versus_two_stage["all starts"], 114, 0.3692, 0.3666, 0.0026, (33, 18, 63))
+check_penalty_pair(sens_pairs["SA-cool", "SA-HC", 5.0, "infeasible starts"], 41, 0.3144, 0.3374, -0.0230, (26, 2, 13))
 common_gap = [sens_common[b]["SA-HC"].mean() - sens_common[b]["SA-cool"].mean() for b in BUDGETS]
 assert [round(g, 2) for g in common_gap] == [0.03, 0.02]
 print("the numerical claims checked here match the archived results")
