@@ -53,18 +53,18 @@
 \begin{itemize}
 
 \item
-  \textbf{Derrick Chen} set up the project repository and drafted the original problem statement, scheduling constraints, and evaluation plan. For the final revision, Derrick used Codex to test the CPU cutoff, rerun the experiments, add instance-level bootstrap intervals and a weekly timetable, and prepare the report and PDF.
+  \textbf{Derrick Chen} set up the repository and drafted the problem statement, constraints, and evaluation plan. Derrick tested the CPU cutoff, reran experiments, and helped prepare the bootstrap analysis, timetable figure, and final report.
 
 \item
-  \textbf{Zhen Wang} developed the research ideas and experimental design for the comparisons of search methods across levels of room utilization, refined the proposal, and checked the calibration figures. Zhen wrote a personal draft of the report and worked on the instance generator, scoring and validation, greedy construction, simulated annealing, hill climbing, and the experiment runner. Zhen integrated the genetic algorithm, ran the initial experiments, and first enforced the one-second cutoff. The AI acknowledgement describes how Zhen and the tools contributed to the repository implementation, the report notebook, and the follow-up experiments.
+  \textbf{Zhen Wang} developed the research questions and experimental design, refined the proposal, and checked the calibration figures. Zhen contributed to the scheduling code and experiment runner, integrated the genetic algorithm, ran the initial experiments, and implemented the first one-second cutoff.
 
 \item
-  \textbf{Daira Merino} identified the UC San Diego enrollment and classroom data sources and wrote the proposal's data-calibration plan. Daira reviewed the final report against the course template requirements, checked that it addressed feedback on the proposal, and edited it for clarity and consistency.
+  \textbf{Daira Merino} identified the UC San Diego data sources and wrote the proposal's calibration plan. Daira reviewed the final report against the course template and proposal feedback, edited it for clarity, and helped refine the visualizations.
 
 \end{itemize}
 
 \phantomsection\pdfbookmark[1]{Abstract}{abstract}\section*{Abstract}
-We compared course timetabling methods on synthetic instances calibrated to public UC San Diego data. On 135 held-out instances, greedy construction achieved 64.4\% feasibility. With one CPU second per search, hill climbing reached 77.0\%, simulated annealing 80.5\%, and the genetic algorithm 82.7\%. We compared median preference penalties per meeting where both methods succeeded in all three runs. The primary comparison favored the genetic algorithm on 32 instances and annealing on three, with 61 ties. An exploratory comparison favored hill climbing over annealing on 93 of 95 instances. On 135 follow-up instances, a two-stage search annealed until feasible, then used hill climbing. Its one-second feasibility exceeded hill climbing's by 4.7 percentage points (planned comparison, 95\% interval 1.5 to 8.1). On the 19 instances all four methods repaired in every one-second run, the per-instance median penalties averaged 0.390 for hill climbing, 0.420 for two-stage, 0.507 for the genetic algorithm, and 0.667 for annealing. At five seconds we compared switching with continued annealing post hoc on the same 39 instances both repaired in every run under both settings. Switching yielded lower penalties with the selected warm setting. A later session with cooler annealing showed no clear advantage.
+University course timetabling requires assigning classes to rooms and time slots while meeting scheduling constraints and accommodating preferences. This study evaluates course timetabling methods on synthetic instances calibrated using publicly available enrollment and classroom data from UC San Diego. On 135 held-out instances, greedy construction achieved 64.4\% feasibility. With one CPU second per search, hill climbing reached 77.0\%, simulated annealing 80.5\%, and the genetic algorithm 82.7\%. Median preference penalties per meeting were compared on instances where both methods found feasible timetables in all three runs. The primary comparison favored the genetic algorithm on 32 instances and annealing on three, with 61 ties. An exploratory comparison favored hill climbing over annealing on 93 of 95 instances. On 135 follow-up instances, a two-stage search annealed until feasible, then used hill climbing. Its one-second feasibility exceeded hill climbing's by 4.7 percentage points (planned comparison, 95\% interval 1.5 to 8.1). On the 19 instances all four methods repaired in every one-second run, the per-instance median penalties averaged 0.390 for hill climbing, 0.420 for two-stage, 0.507 for the genetic algorithm, and 0.667 for annealing. At five seconds we compared switching with continued annealing post hoc on the same 39 instances both repaired in every run under both settings. Switching yielded lower penalties with the selected warm setting. A later session with cooler annealing showed no clear advantage.
 
 \section{Background}\label{sec:background}
 
@@ -376,22 +376,10 @@ All three searches repaired infeasible greedy timetables within one CPU second. 
 
 \phantomsection\pdfbookmark[2]{AI acknowledgement}{aiack}\subsection*{AI acknowledgement}
 
-We, Derrick Chen, Zhen Wang, and Daira Merino, disclose the following use of AI in our joint project.
+We, Derrick Chen, Zhen Wang, and Daira Merino, disclose the following use of AI in this project. Zhen used Claude Code and Codex to help develop and check scheduling code, run and analyze experiments, and draft and revise parts of the report. Codex generated the genetic algorithm from Zhen's specification. Derrick used Codex to revise and test the CPU cutoff, rerun experiments, and prepare the bootstrap analysis, timetable figure, and printable report. Daira used Codex to refine the figures' color schemes and gradients for readability.
 
-\textbf{Zhen Wang's account.} For my part of the project, I developed most of the research ideas and designed most of the experiments. I wrote most of the text in my personal draft of the report and most of the code I was responsible for. While I was refining the proposal, Claude helped edit the text, checked reference details, and suggested comparing three levels of room utilization and including hill climbing to assess the effect of accepting worsening moves.
+The following attribution covers the repository modules, scripts, and report passages identified here as generated by the tools. \textbf{AIA Primarily AI}, Stylistic edits, Content edits, New content, Human-initiated, Reviewed, Claude Code and Codex v1.0 (\href{https://aiattribution.github.io/}{AI Attribution Toolkit}).
 
-For the first version committed to the repository, Claude Code~\cite{claudecode} produced the files for the instance representation, greedy construction, annealing and hill climbing, and the experiment runner. It also helped implement the generator and scoring functions. Claude Code assembled the first report notebook with a script that reused material from the proposal. It supplied text for the abstract, the evaluation metrics, and several results passages. Codex~\cite{codex} generated the genetic algorithm from a specification, and I integrated it into the experiment pipeline.
-
-For the follow-up, I used Claude Code to help implement and test the two-stage search. Claude Code wrote and ran the scripts for the follow-up and the cooler annealing experiment, drafted the corresponding results and discussion, and wrote the script that builds the notebook and PDF from a common source.
-
-Codex corrected the two-stage search so that it switches to hill climbing immediately when temperature calibration finds a feasible timetable. It independently rescored the archived timetables, checked calculations and citations, and wrote the analysis code for the five-second comparison on the same 39 instances. Codex also revised the abstract, discussion, and conclusion to distinguish the planned comparisons from the post hoc results. My sections of the revised report combine my original writing with passages drafted or edited by both tools. I used Codex to phrase this acknowledgement from my account of my work.
-
-The attribution for my research design, personal report draft, and individual code contributions is AIA Primarily human, Stylistic edits, Content edits, New content, Human-initiated, Reviewed, Claude Code and Codex v1.0.
-
-The following attribution covers the repository modules, scripts, and report passages identified here as generated by the tools. AIA Primarily AI, Stylistic edits, Content edits, New content, Human-initiated, Reviewed, Claude Code and Codex v1.0 (\href{https://aiattribution.github.io/}{AI Attribution Toolkit}).
-
-\textbf{Other contributions.} Zhen first enforced the one-second search cutoff. Derrick then used Codex to revise it to a per-move check, add regression tests, rerun the experiments, and prepare the bootstrap analysis, timetable figure, and printable report; Codex also adapted the PDF layout and checked citation links.
-
-The team used the Humanizer skill in Codex to edit wording in the proposal, final report, and repository documentation. Daira identified the UC San Diego data sources and wrote the proposal's calibration plan. Without AI, Daira reviewed the final report against the course template and edited it for clarity; Daira's only use of AI was to adjust figure colors for readability.
+\hypertarget{claudecode}{Anthropic. (2026).} \href{https://code.claude.com/docs/en/overview}{\emph{Claude Code}}. \hypertarget{codex}{OpenAI. (2026).} \href{https://openai.com/codex/}{\emph{Codex}}.
 
 \end{document}
